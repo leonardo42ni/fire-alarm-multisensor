@@ -83,6 +83,7 @@ Chữ ký phải copy nguyên văn từ header đã cài, kèm đường dẫn v
 | `esp_mqtt_client_init` | `esp_mqtt_client_handle_t esp_mqtt_client_init(const esp_mqtt_client_config_t *config);` | `components/mqtt/esp-mqtt/include/mqtt_client.h:397` | ESP-IDF v5.5.5 | S3-2 |
 | `esp_mqtt_client_start` | `esp_err_t esp_mqtt_client_start(esp_mqtt_client_handle_t client);` | `components/mqtt/esp-mqtt/include/mqtt_client.h:420` | ESP-IDF v5.5.5 | S3-2 |
 | `esp_mqtt_client_enqueue` | `int esp_mqtt_client_enqueue(esp_mqtt_client_handle_t client, const char *topic, const char *data, int len, int qos, int retain, bool store);` | `components/mqtt/esp-mqtt/include/mqtt_client.h:593` | ESP-IDF v5.5.5 | S3-2 |
+| `esp_mqtt_client_subscribe_single` | `int esp_mqtt_client_subscribe_single(esp_mqtt_client_handle_t client, const char *topic, int qos);` | `components/mqtt/esp-mqtt/include/mqtt_client.h:503` | ESP-IDF v5.5.5 | S3-2b |
 | `esp_mqtt_client_register_event` | `esp_err_t esp_mqtt_client_register_event(esp_mqtt_client_handle_t client, esp_mqtt_event_id_t event, esp_event_handler_t event_handler, void *event_handler_arg);` | `components/mqtt/esp-mqtt/include/mqtt_client.h:640` | ESP-IDF v5.5.5 | S3-2 |
 
 ## Kiểu dữ liệu / hằng số đã xác minh
@@ -200,6 +201,7 @@ Chữ ký phải copy nguyên văn từ header đã cài, kèm đường dẫn v
 | `esp_mqtt_client_config_t` | struct gồm `broker` (`address`, `verification`), `credentials` (`username`, `client_id`, `authentication`), `session` (`last_will`, `keepalive`) | `components/mqtt/esp-mqtt/include/mqtt_client.h:234` | S3-2 |
 | `MQTT_TRANSPORT_OVER_SSL` | enum `esp_mqtt_transport_t` (`mqtts://`) | `components/mqtt/esp-mqtt/include/mqtt_client.h:135` | S3-2 |
 | `MQTT_EVENT_CONNECTED` / `DISCONNECTED` / `ERROR` | enum `esp_mqtt_event_id_t` (`= 1 / 2 / 0`) | `components/mqtt/esp-mqtt/include/mqtt_client.h:47-52` | S3-2 |
+| `MQTT_EVENT_DATA` | enum `esp_mqtt_event_id_t` (`= 6`); `ev->topic`, `ev->topic_len`, `ev->data`, `ev->data_len`, `ev->current_data_offset`, `ev->total_data_len` | `components/mqtt/esp-mqtt/include/mqtt_client.h:62-70` | S3-2b |
 | `WIFI_ALL_CHANNEL_SCAN` / `WIFI_CONNECT_AP_BY_SIGNAL` | enum `wifi_scan_method_t` / `wifi_sort_method_t` | `components/esp_wifi/include/esp_wifi_types_generic.h:356,363` | S3-2 |
 
 ## Ghi chú xác minh
@@ -279,3 +281,5 @@ Chữ ký phải copy nguyên văn từ header đã cài, kèm đường dẫn v
 - **S1-3 build & COM5 boot:** `.\tools\build_all.ps1` PASS cả 3 firmware (`gw_h2.bin` `0x9b710`, 59% free, không warning); `ctest` 5/5 PASS; flash & monitor USB-Serial-JTAG `COM5` PASS (`FORMED|PAN=0x1a62|CH=25|SA=0x0000|PASS`, `PERMIT|OPEN|sec=180`, `START|UART1|TX=10|RX=11`). DoD 1 giờ với Node + đo trực tiếp UART1 (`GPIO10`/`GPIO11`) đang chờ gắn đủ 2 board / `gw_host`.
 - **S1-4 (2026-11-21):** `gw_host` tách component `uart_link` (`UART_NUM_2`, RX=GPIO16, TX=GPIO17, 115200 8N1, buffer 1024); `app_main()` kéo LOW `BUZZER_GPIO` (GPIO4) và `RGB` (`GPIO25/26/27`) ngay đầu hàm (R7); bỏ `PWR_SENSE` khỏi `config.h`; `tools/log_csv.py` ghi `CSV,...` + `pc_time,run_id,label,event` vào `data/raw/<run_id>.csv`.
 - **S3-2 (2026-11-21):** `gw_host` thêm component `net_mqtt` (`esp_wifi` STA, `esp_netif_sntp`, `esp_mqtt_client` over TLS dùng `esp_crt_bundle_attach`, LWT `status/gateway` = `offline`, publish `sensor/<node>` non-blocking qua `esp_mqtt_client_enqueue`); `cloud/Node_RED_DATN.json` sạch credential (`K6`).
+- **S3-2b (2026-11-23):** Nâng cấp `net_mqtt` theo §6.3 (`site/<site>/gw/<gw>/{status,hb,telemetry,alarm,cmd}`), LWT/online JSON (`{"online":false/true}`), subscribe `cmd` QoS 1 bằng `esp_mqtt_client_subscribe_single`, parse `ack`/`test` qua `flat_get_str()`, heartbeat `10 s`.
+- **S3-2a tối giản (2026-11-23):** Cắt SNTP (đã kiểm `gw_host/sdkconfig`: `CONFIG_MBEDTLS_HAVE_TIME_DATE` chưa bật nên `esp_crt_bundle_attach` không đòi giờ hệ thống), cắt LWT/status và heartbeat 10 s; rút gọn về 3 topic `gw/<gw_id>/{telemetry,alarm,cmd}` và lệnh `mute`/`test`.

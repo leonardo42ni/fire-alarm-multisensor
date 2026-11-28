@@ -76,10 +76,14 @@
 #define Q_RPT_LEN 8
 #define Q_BTN_LEN 4
 
-#define MQTT_TOPIC_SENSOR_PREFIX "sensor/"
-#define MQTT_TOPIC_ALERT_PREFIX "alert/"
-#define MQTT_TOPIC_STATUS "status/gateway"
-#define MQTT_TOPIC_CMD "cmd/gateway"
+#define GW_ID "gw-01"
+#define TEST_ALARM_RISK 55.0f
+#define TEST_ALARM_TEMP 38.5f
+#define TEST_ALARM_MQ2_MV 1850.0f
+#define TEST_ALARM_HUM 60.0f
+#define TEST_ALARM_ECO2 800.0f
+#define TEST_ALARM_TVOC 150.0f
+#define TEST_ALARM_FLAME_MV 1000.0f
 #define MQTT_KEEPALIVE_S 30
 #define MQTT_PUB_RETRY_MS 200u
 #define MQTT_OFFLINE_WAIT_MS 500u

@@ -1,7 +1,7 @@
 # Agent Rules — Fire Alarm IoT (v2.0 Final Thesis MVP)
 
 ## 0. Context Recovery & Single Source of Truth
-1. **Single Source of Truth:** `docs/DEV_CODING_PLAN.md` **(v2.0 Final)** overrides `GatewayPlan.md` and `GW_SCHEMATIC_SPEC.md` on all conflicts (GPIO4 buzzer, GPIO32 simple mute, no `PWR_SENSE`, no `bringup/`, fixed 2 s report, Node-RED dashboard).
+1. **Single Source of Truth:** `docs/DEV_CODING_PLAN.md` **(v2.0 Final)** overrides `GatewayPlan.md` and `GW_SCHEMATIC_SPEC.md` on all conflicts (GPIO4 buzzer, GPIO32 simple mute, no `PWR_SENSE`, no `bringup/`, fixed 2 s report, EMQX + Render Node.js/PostgreSQL Web Dashboard (§6.3)).
 2. **Session Start:** Read `STATE.md` first to get the current Stage/Task ID, active Git branch, and completed modules.
 3. **Scoped Reading:** Read ONLY the task-relevant sections of `docs/DEV_CODING_PLAN.md`. Never scan the entire repo; `_ref_*/` is strictly read-only.
 
@@ -22,7 +22,7 @@ Bias toward **caution, flat C99, and Happy Path stability** (undergraduate thesi
 
 ## 2. Hard Embedded & Hardware Rules (R1–R7)
 1. **Frozen Contracts:** Never alter `firmware/common/proto_ndjson.h`, Zigbee `EP10–EP15` mapping, or `DEV_CODING_PLAN.md` §5 signatures without explicit user approval.
-2. **Toolchain:** Use **ESP-IDF 5.5.x CLI (`idf.py`)** for `node_h2` (`esp32h2`), `gw_h2` (`esp32h2`), `gw_host` (`esp32`), and **CMake/CTest** for `tests/host/`. No PlatformIO, Arduino, or unapproved libraries.
+2. **Toolchain:** Use **ESP-IDF 5.5.x CLI (`idf.py`)** for `node_h2` (`esp32h2`), `gw_h2` (`esp32h2`), `gw_host` (`esp32`), and **CMake/CTest** for `tests/host/` and Node.js 18+ / 20 LTS (for cloud/). No PlatformIO, Arduino, or unapproved libraries.
 3. **Strict Bans:**
    - Blocking `delay()`/`vTaskDelay()` in logic flows (use `vTaskDelayUntil` tagged `/* periodic */` or queue/timeout waits).
    - `sprintf`, `strcpy`, `strcat`, `gets` (use `snprintf` with bounds checks).

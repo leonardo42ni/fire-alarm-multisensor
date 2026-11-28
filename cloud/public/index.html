@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Giám sát &amp; Báo cháy Đa cảm biến</title>
+  <style>
+    :root {
+      --bg: #f5f6f8;
+      --surface: #ffffff;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #59636e;
+      --green: #1a7f37;
+      --green-bg: #dafbe1;
+      --yellow: #9a6700;
+      --yellow-bg: #fff8c5;
+      --orange: #bc4c00;
+      --orange-bg: #fff1e5;
+      --red: #cf222e;
+      --red-bg: #ffebe9;
+      --blue: #0969da;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .hidden { display: none !important; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 16px; }
+
+    /* Login */
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .login-box {
+      width: 100%;
+      max-width: 360px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 24px;
+    }
+    .login-box h1 { margin: 0 0 6px; font-size: 18px; }
+    .login-box p { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; margin-bottom: 4px; font-weight: 600; font-size: 13px; }
+    .field input {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 14px;
+      background: #fff;
+      color: var(--text);
+    }
+    .field input:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
+    .err-msg { color: var(--red); font-size: 13px; min-height: 18px; margin-bottom: 10px; }
+
+    /* Buttons */
+    button {
+      cursor: pointer;
+      font: inherit;
+      font-weight: 600;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      padding: 7px 14px;
+    }
+    button:hover:not(:disabled) { background: #eaeef2; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { width: 100%; background: var(--blue); border-color: var(--blue); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #0859b8; }
+    .btn-danger { background: var(--red); border-color: var(--red); color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: #a40e26; }
+
+    /* Topbar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 12px 16px;
+      margin-bottom: 12px;
+    }
+    .topbar-title { font-size: 16px; font-weight: 700; }
+    .meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; }
+    .pill {
+      padding: 2px 8px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--bg);
+      font-variant-numeric: tabular-nums;
+    }
+    .pill.ok { color: var(--green); background: var(--green-bg); border-color: #9ae6b4; }
+    .pill.bad { color: var(--red); background: var(--red-bg); border-color: #ffaba8; }
+
+    /* Status strip & alert banner */
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--muted);
+      border-radius: 4px;
+      padding: 12px 16px;
+      margin-bottom: 12px;
+    }
+    .status-strip.st-NORMAL { border-left-color: var(--green); background: var(--green-bg); }
+    .status-strip.st-CAUTION { border-left-color: var(--yellow); background: var(--yellow-bg); }
+    .status-strip.st-WARNING { border-left-color: var(--orange); background: var(--orange-bg); }
+    .status-strip.st-FIRE { border-left-color: var(--red); background: var(--red-bg); }
+    .status-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 16px; }
+    .status-state { font-size: 18px; font-weight: 700; }
+    .status-sub { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+    .status-actions { display: flex; align-items: center; gap: 10px; }
+    .mute-feedback { font-size: 13px; color: var(--muted); }
+
+    .alert-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--red-bg);
+      border: 1px solid #ffaba8;
+      border-left: 5px solid var(--red);
+      color: #82071e;
+      border-radius: 4px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      font-weight: 600;
+    }
+
+    /* Pure SVG Semicircle Gauges */
+    .gauges-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .gauge-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 12px;
+      text-align: center;
+    }
+    .gauge-panel.featured { border-width: 1.5px; }
+    .gauge-title { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .gauge-svg { width: 100%; max-width: 168px; height: auto; display: block; margin: 0 auto; }
+    .gauge-track { fill: none; stroke: #eaeef2; stroke-width: 10; stroke-linecap: round; }
+    .gauge-fill {
+      fill: none;
+      stroke: var(--blue);
+      stroke-width: 10;
+      stroke-linecap: round;
+      transition: stroke-dasharray 0.25s ease, stroke 0.25s ease;
+    }
+    .gauge-val {
+      font-size: 20px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-top: -12px;
+    }
+    .gauge-range {
+      display: flex;
+      justify-content: space-between;
+      max-width: 150px;
+      margin: 2px auto 0;
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Alarm table section */
+    .table-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 14px 16px;
+    }
+    .table-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .table-head h2 { margin: 0; font-size: 15px; }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    th, td {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+    th { background: var(--bg); font-weight: 600; color: var(--muted); }
+    .tag {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 4px;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .tag-FIRE { background: var(--red-bg); color: var(--red); }
+    .tag-WARNING { background: var(--orange-bg); color: var(--orange); }
+    .tag-CAUTION { background: var(--yellow-bg); color: var(--yellow); }
+    .tag-NORMAL { background: var(--green-bg); color: var(--green); }
+  </style>
+</head>
+<body>
+
+  <section id="login-view" class="login-wrap hidden">
+    <form id="login-form" class="login-box">
+      <h1>Hệ thống Báo cháy Đa cảm biến</h1>
+      <p>Đăng nhập để xem thông số trực tiếp và lịch sử báo cháy</p>
+      <div class="field">
+        <label for="username">Tài khoản</label>
+        <input id="username" name="username" type="text" autocomplete="username" required />
+      </div>
+      <div class="field">
+        <label for="password">Mật khẩu</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+      </div>
+      <div id="login-err" class="err-msg"></div>
+      <button type="submit" class="btn-primary">Đăng nhập</button>
+    </form>
+  </section>
+
+  <main id="dash-view" class="container hidden">
+    <header class="topbar">
+      <div class="topbar-title">Giám sát &amp; Báo cháy Đa cảm biến</div>
+      <div class="meta-row">
+        <span class="pill" id="gw-pill">GW: --</span>
+        <span class="pill bad" id="ws-pill">WS: Mất kết nối</span>
+        <span class="pill bad" id="mqtt-pill">MQTT: Offline</span>
+        <span class="pill" id="last-rx">Cập nhật lúc: --</span>
+        <span class="pill" id="user-pill">--</span>
+        <button id="logout-btn" type="button">Đăng xuất</button>
+      </div>
+    </header>
+
+    <section id="status-strip" class="status-strip">
+      <div class="status-main">
+        <span id="state-text" class="status-state">CHỜ DỮ LIỆU</span>
+        <span id="node-text" class="status-sub">Node: --</span>
+        <span id="seq-text" class="status-sub">Seq: --</span>
+      </div>
+      <div class="status-actions">
+        <span id="mute-msg" class="mute-feedback"></span>
+        <button id="mute-btn" type="button" class="btn-danger">Tắt còi từ xa (Mute)</button>
+      </div>
+    </section>
+
+    <div id="alert-banner" class="alert-banner hidden">
+      <span id="alert-text">CẢNH BÁO CHÁY</span>
+      <button id="alert-close" type="button">Ẩn thông báo</button>
+    </div>
+
+    <section id="gauges-grid" class="gauges-grid"></section>
+
+    <section class="table-panel">
+      <div class="table-head">
+        <h2>Lịch sử báo cháy (50 gần nhất)</h2>
+        <button id="refresh-btn" type="button">Làm mới</button>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Thời gian</th>
+              <th>Node</th>
+              <th>Trạng thái</th>
+              <th>Risk</th>
+              <th>Temp (°C)</th>
+              <th>Hum (%)</th>
+              <th>eCO₂ (ppm)</th>
+              <th>TVOC (ppb)</th>
+              <th>Flame (mV)</th>
+              <th>MQ-2 (mV)</th>
+            </tr>
+          </thead>
+          <tbody id="alarm-tbody">
+            <tr><td colspan="10">Đang tải...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

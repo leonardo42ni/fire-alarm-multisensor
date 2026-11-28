@@ -1,7 +1,9 @@
 # DEV_CODING_PLAN.md — Firmware & Software Implementation Plan (v2.0 Final — Thesis MVP)
 
 **System:** Wireless Multi-Sensor Early Fire Detection System using **Fuzzy Logic Data Fusion** (upgradable to ML/AI).  
-**Pipeline:** Node (`ESP32-H2`)  Zigbee 3.0  Gateway (`ESP32-H2` Coordinator + `ESP32 WROOM-32` Host)  Edge Data Fusion (`lib_fusion`)  Local Alarm + MQTT/TLS (HiveMQ Cloud)  **Node-RED Dashboard**.
+**Pipeline:** Node (ESP32-H2) → Zigbee 3.0 → Gateway (ESP32-H2 Coordinator + ESP32 WROOM-32 Host) → Edge Data Fusion (`lib_fusion`) → Local Alarm + MQTT/TLS (EMQX Cloud) → **Render Web Service (Node.js 20 + Express + WS) + Aiven PostgreSQL** → Web Dashboard.
+
+| **Toolchain** | ESP-IDF v5.5.5 (`esp32h2`, `esp32`), `esp-zigbee-lib` 1.6.8, CMake/CTest (PC Host), Python 3.10+, Node.js 18+ / 20 LTS (`express`, `ws`, `mqtt`, `pg`, `bcryptjs`) |
 
 | Field | Specification |
 |---|---|
@@ -9,7 +11,7 @@
 | **Remaining Timeline** | 3–4 Weeks |
 | **Scope Level** | **Moderate Reduction (Thesis MVP):** Happy-Path reliability + Deep focus on `lib_fusion` & experimental validation |
 | **Primary Algorithm** | Zero-Order **Sugeno Fuzzy Logic** (decoupled 3-layer architecture ready for Decision Tree / ML drop-in) |
-| **Toolchain** | ESP-IDF `v5.5.5` (`esp32h2`, `esp32`), `esp-zigbee-lib 1.6.8`, CMake/CTest (PC Host), Python 3.10+, Node-RED |
+| **Toolchain** | ESP-IDF v5.5.5 (`esp32h2`, `esp32`), `esp-zigbee-lib` 1.6.8, CMake/CTest (PC Host), Python 3.10+, Node.js 18+ / 20 LTS (`express`, `ws`, `mqtt`, `pg`, `bcryptjs`) |
 | **Executor** | Human Engineer + AI Coding Agent (DeepSeek on OpenCode) |
 | **Preserved from v0.1** | `firmware/common/proto_ndjson*` (frozen contract), Zigbee Endpoints `EP10–EP15`, Phase 0 G0 results |
 
@@ -29,11 +31,12 @@
 * Separate `firmware/bringup/*` apps and `tools/serial_check.py`.
 * Software power/UPS monitoring (`PWR_SENSE`, `GPIO35`, `power_mon`, `T-114`, `T-601`, `T-606`).
 * Fault-injection torture tests (`T-602`, `T-208`, `T-FLT-*`) and mandatory 24-hour stability tests.
-* Node-side `prealert` state machine (replaced by fixed `REPORT_MS = 2000`), NVS warmup persistence, standalone `fault.c`/`backoff.c`/`pubq.c`, priority publish queues, MQTT `cmd_handler`, `node_cli`, mandatory TWDT on non-critical tasks, mandatory ASAN/UBSAN on every commit.
-* **Telegram Bot:** Dropped from MVP scope (implement only if spare time remains after `S3-3`).
+* Node-side `prealert` state machine (replaced by fixed `REPORT_MS = 2000`), NVS warmup persistence, standalone `fault.c`/`backoff.c`/`pubq.c`, priority publish queues, , `node_cli`, mandatory TWDT on non-critical tasks, mandatory ASAN/UBSAN on every commit.
+* **Node-RED (`Node_RED_DATN.json`):** Permanently removed (contained plaintext HiveMQ credentials; rotate old credentials per K6).
+* **Cloud Non-MVP Features:** 24/7 server keep-alive (UptimeRobot), MQTT persistent session (`clean=false`), LWT/heartbeat supervision (`ONLINE`/`OFFLINE`), cloud telemetry history DB, RBAC (`admin`/`viewer`) & Ack audit tracking, public user registration, email reset, 2FA, multi-site, and Telegram Bot (optional only if spare time remains after S3-3).
 
 ### 0.3 Out of Scope (Document under "Limitations" in Thesis)
-Single sensor node; single test location; non-commercial power redundancy; no OTA updates; no advanced network security beyond MQTT TLS.
+Single sensor node; single test site; non-commercial power redundancy; no OTA updates; **not EN 54 certified**; no backup internet channel (local LED/Buzzer is the primary safety alarm; remote cloud monitoring is strictly supplementary); **Render Free tier sleeps after 15 min idle (30–60 s cold start)**.
 
 ---
 
@@ -125,7 +128,7 @@ Supersedes `GatewayPlan.md` §4.3:
 
 ## 3. Architecture & Streamlined Repository Tree
 
-**Data Flow:** `Node (sensors)` $\xrightarrow{\text{Zigbee}}$ `GW-H2 (zb_coord -> uart_bridge)` $\xrightarrow{\text{NDJSON UART}}$ `GW-HOST (uart_link -> fusion_task -> alarm_out / CSV / MQTT)`  `Node-RED`.  
+**Data Flow:** Node (`sensors`) → Zigbee → GW-H2 (`zb_coord` → `uart_bridge`) → NDJSON UART → GW-HOST (`uart_link` → `fusion_task` → `alarm_out` / CSV / `net_mqtt`) ↔ EMQX Cloud ↔ Render Node.js Web Service (Aiven PostgreSQL + WebSocket) ↔ Browser Dashboard.
 **Key Principle:** All Data Fusion executes on **`GW-HOST`**. Node and `GW-H2` transmit raw telemetry only.
 
 ```text
@@ -163,9 +166,17 @@ fire-alarm-multisensor/
 │        ├─ uart_link/                 # S1-4: uart_link.h/.c (UART2 RX + node timeout + CSV print)
 │        ├─ fusion_task/               # S3-1: fusion_task.h/.c (runs lib_fusion on q_rpt)
 │        ├─ alarm_out/                 # S3-1: alarm_out.h/.c (RGB LED 25/26/27 + Buzzer GPIO4 + Mute GPIO32)
-│        └─ net_mqtt/                  # S3-2: net_mqtt.h/.c (Wi-Fi STA + SNTP + HiveMQ TLS MQTT)
-├─ cloud/
-│  └─ Node_RED_DATN.json               # S3-2: Updated Node-RED flow for live monitoring & alerts
+│        └─ net_mqtt/                  # S3-2a: net_mqtt.h/.c (Wi-Fi STA + EMQX TLS MQTT: telemetry, alarm, cmd)
+├─ cloud/                              # S3-2b: Minimal Web Dashboard & Fire Logger (Node.js on Render)
+│  ├─ package.json                     # express, ws, mqtt, pg, bcryptjs
+│  ├─ .env.example                     # Template for EMQX, DATABASE_URL (Aiven), SESSION_SECRET (.env git-ignored)
+│  ├─ sql/
+│  │  ├─ schema.sql                    # 2 tables: users, alarm_logs (run via Aiven Web Query Editor)
+│  │  └─ seed.sql                      # 1 demo user account (bcrypt hash)
+│  ├─ server.js                        # Single-file backend: pg pool, EMQX client, HMAC cookie auth, mute API, WS broadcast
+│  └─ public/
+│     ├─ index.html                    # Login form + Live readings + Alert banner + Remote Mute + Alarm log table
+│     └─ app.js                        # Fetch API + WS client (ZERO MQTT credentials in browser)
 ├─ tests/
 │  ├─ host/                            # CMakeLists.txt, test_util.h, test_proto*.c (DONE)
 │  │                                   # + test_features.c, test_fuzzy.c, test_decide.c, fusion_replay.c
@@ -266,15 +277,25 @@ Each task targets **one MCU or one isolated logic layer** so AI sessions remain 
   * `alarm_out.h/.c`: `50 ms` `vTaskDelayUntil /* periodic */` task driving BKGR RGB LED (`GPIO25/26/27` via LEDC), Active Buzzer (`GPIO4`), and Mute Button (`GPIO32`) per §6.2. First line of `app_main()` turns Buzzer and LED OFF (`R7`).
 * **DoD:** Live HIL bench test with Node using hairdryer, steam, and incense stick. LED/Buzzer reflect exact state within $\le 1\text{ s}$; press-and-release mutes both Buzzer and LED cleanly; zero buzzer chirp on MCU reset.
 
-#### **`S3-2` — Wi-Fi, HiveMQ MQTT TLS & Node-RED Dashboard**
-* **Scope:**
-  * `net_mqtt.h/.c`: Wi-Fi STA (`secrets.h`), SNTP epoch time, `esp_mqtt_client` over TLS (`mqtts://MQTT_HOST:8883` using `esp_crt_bundle_attach`, relying on ESP-IDF built-in auto-reconnect). Publish JSON to `sensor/<node>` on every report (`node_id, temp, hum, eco2, tvoc, mq2_mv, flame_mv, risk, state, ts`) and `alert/<node>` on state transitions.
-  * Update `cloud/Node_RED_DATN.json` to parse the new JSON fields and display live charts + Fuzzy risk score + alarm banner.
-* **DoD:** Node-RED Dashboard updates live; Wi-Fi disconnect/reconnect recovers automatically; local `lib_fusion`, LED, and Buzzer continue operating normally while offline. *(Ensure fresh Wi-Fi/HiveMQ credentials per Risk `K6`.)*
+**Cloud Parallelism Note:** Cloud tasks `S3-2a` and `S3-2b` can run in parallel with Stage 2 (`lib_fusion`) using MQTT Explorer mock payloads. Keep total cloud effort lean so it never steals time from `lib_fusion` tuning and experiments.
 
-#### **`S3-3` — Held-Out Final Experiments, Demo Video & Thesis Report**
-* **Scope:** Run complete end-to-end tests on **unseen validation runs** (not used during `S2-3` tuning), measure Node  Node-RED latency, film demo video, compile final metrics (G0 network stats + §7.3 fusion tables + Limitations section), and tag `v2.0.0`.
-* **DoD:** Final comparison tables, confusion matrix, demo video, and `v2.0.0` Git tag complete.
+#### **`S3-2a` — Gateway Host Minimal MQTT/TLS Client & Aiven 2-Table Schema (`gw_host/components/net_mqtt/` + `cloud/sql/`)**
+* **Scope:**
+  * Implement `net_mqtt.h/.c` + `app_main.c` + `config.h`: Wi-Fi STA (`secrets.h`), `esp_mqtt_client` over TLS (`mqtts://MQTT_HOST:8883` using `esp_crt_bundle_attach`, ESP-IDF built-in auto-reconnect; no SNTP, LWT, or heartbeat).
+  * Implement the 3-topic contract (§6.3): `gw/<gw_id>/telemetry` every `2 s` (QoS 0), `gw/<gw_id>/alarm` on `WARNING`/`FIRE` transition (QoS 1: `node_id`, `state`, `risk`, `temp`, `hum`, `eco2`, `tvoc`, `flame_mv`, `mq2_mv`), and subscribe to `gw/<gw_id>/cmd` (QoS 1) handling `{"cmd":"mute"}` (hooked to `alarm_out` in `S3-1`) and optional `{"cmd":"test"}` bench trigger.
+  * Prepare `cloud/package.json` (`bcryptjs`, `dotenv`, `pg`), `cloud/.env.example`, `cloud/sql/schema.sql` (`users`, `alarm_logs` only), and `cloud/sql/seed.sql` (1 demo user `admin`).
+* **DoD:** `.\tools\build_all.ps1` and `ctest` PASS; Aiven Web Query Editor executes `schema.sql` + `seed.sql` cleanly; MQTT Explorer confirms `telemetry`, `alarm`, and `cmd` (`mute`/`test`), while cutting Wi-Fi does NOT interrupt local `gw_host` loop / `S3-1` alarm.
+
+#### **`S3-2b` — Minimal Single-File Web Backend, Dashboard & Render Deploy (`cloud/server.js` + `cloud/public/`)**
+* **Scope:**
+  * Implement `cloud/server.js` (single-file Node.js backend: `pg` Pool `max: 5` + SSL, EMQX `mqtt` client with `clean: true` subscribing `gw/+/telemetry` and `gw/+/alarm`, Express with `app.set('trust proxy', 1)`, `bcryptjs` login + HMAC-signed `HttpOnly` cookie, `GET /api/me`, `GET /api/alarms`, `POST /api/mute` publishing `{"cmd":"mute"}` to `gw/<gw_id>/cmd`, `POST /api/login`, `POST /api/logout`, `GET /health`, and session-authenticated WebSocket `/ws` with in-memory `lastTelemetry`).
+  * Implement `cloud/public/index.html` and `cloud/public/app.js`: login form, last-packet timestamp, pure SVG semicircle gauges for `Risk` + all 6 sensors, prominent alert banner on `WARNING`/`FIRE`, Remote Mute button, and recent `alarm_logs` table. **Browser holds zero MQTT credentials.**
+  * Deploy `cloud/` to Render Free Web Service; wake service by opening the URL before live demos (§0.3, `K10`).
+* **DoD:** Demo user logs in; live telemetry updates in browser via session-authenticated WS (unauthenticated WS `upgrade` rejected `401`); `WARNING`/`FIRE` alarm persists to `alarm_logs` in Aiven PostgreSQL and displays banner; Remote Mute delivers `{"cmd":"mute"}` to `gw_host`; disconnecting internet keeps local `gw_host` safe.
+
+###### **S3-3 — Held-Out Final Experiments, Demo Video & Thesis Report**
+* **Scope:** Run complete end-to-end tests on **unseen validation runs** (not used during S2-3 tuning), measure Node $\rightarrow$ Web Dashboard latency, film demo video, compile final metrics (G0 network stats + §7.3 fusion tables + Cloud supervision/limitations section including non-EN 54 & Render Free cold start), and tag `v2.1.0`.
+* **DoD:** Final comparison tables, confusion matrix, demo video, and `v2.1.0` Git tag complete.
 
 **Suggested 4-Week Schedule:** Week 1: `S1-1`, `S1-2`, `S2-1` $\cdot$ Week 2: `S1-3`, `S1-4`, `S2-2`, start CSV collection $\cdot$ Week 3: `S2-3`, `S3-1`, `S3-2` $\cdot$ Week 4: `S3-3`, optional `S2-4`, buffer. *(If Stage 1 slips, reduce run count in `S2-3` slightly — never cut the quantitative evaluation.)*
 
@@ -408,7 +429,7 @@ extern const infer_engine_t INFER_FUZZY;
 
 ---
 
-## 6. CSV Telemetry Format & Local Alarm Behavior
+## 6. System Outputs: CSV, Local Alarm & Cloud/MQTT Specification
 
 ### 6.1 Gateway Serial CSV Format (`gw_host`  `tools/log_csv.py`)
 `gw_host` prints one prefixed CSV line per report on USB console UART0:
@@ -431,7 +452,40 @@ CSV,t_ms,node,seq,temp,hum,eco2,tvoc,mq2_mv,flame_mv,flags,rssi,lqi,n_T,n_R,n_S,
 
 * **Mute Button (`GPIO32`, `INPUT_PULLUP`, $30\text{ ms}$ debounce, action on release):** Mutes **both Buzzer and RGB LED** for `MUTE_S = 300 s`. Automatically un-mutes when `MUTE_S` expires, when a second press occurs, OR **immediately if state escalates above the level at mute time** (prevents hiding a worsening fire).
 * **Safe Boot (`R7`):** Initialize `GPIO4` LOW and LEDC duties to `0` at line 1 of `app_main()`. Zero chirp on reset.
+##### 6.3 Minimal Cloud Monitoring, Remote Mute & Fire Log (S3-2a–S3-2b)
 
+**Simplified Cloud Topology:**
+
+    [GW-HOST] ◄──MQTT/TLS──► [EMQX Cloud Serverless]
+                                     ▲
+                                     │ Standard MQTT (clean=true)
+                                     ▼
+                       [Render Free — Node.js 20 (server.js)]
+                       • Express : bcrypt login, /api/alarms, /api/mute, static UI
+                       • ws      : Session-checked live telemetry/alarm broadcast
+                                     │ TLS (pg Pool, max=5)
+                                     ▼
+                           [Aiven Cloud PostgreSQL]
+                              (users, alarm_logs)
+
+    [Browser] ◄──HTTPS + Session Cookie WebSocket──► [Render]
+
+* **MQTT Topic Contract (`gw/<gw_id>/...`):**
+
+| Topic | Direction | QoS | Cadence / Purpose |
+| :--- | :---: | :---: | :--- |
+| `gw/<gw_id>/telemetry` | GW → Cloud | 0 | Live readings & Fusion risk every `2 s` (WS broadcast only; not saved to DB) |
+| `gw/<gw_id>/alarm` | GW → Cloud | 1 | Sent on `WARNING` / `FIRE` transition (`node_id`, `state`, `risk`, `temp`, `hum`, `eco2`, `tvoc`, `flame_mv`, `mq2_mv` → saved to `alarm_logs` + WS alert banner) |
+| `gw/<gw_id>/cmd` | Cloud → GW | 1 | Remote command `{"cmd":"mute"}` from `POST /api/mute` (300 s mute, escalation auto-unmute per §6.2), optional `{"cmd":"test"}` for bench test |
+
+* **Aiven PostgreSQL Schema (`cloud/sql/schema.sql`, executed in Aiven Web Query Editor):**
+  * `users(id SERIAL PRIMARY KEY, username VARCHAR(64) UNIQUE NOT NULL, password_hash TEXT NOT NULL)`
+  * `alarm_logs(id SERIAL PRIMARY KEY, node_id VARCHAR(32) NOT NULL, state VARCHAR(16) NOT NULL, risk REAL, temp REAL, hum REAL, eco2 INT, tvoc INT, flame_mv REAL, mq2_mv REAL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`
+  * *Note:* Raw 2 s experiment datasets remain in local PC CSVs (`tools/log_csv.py`); cloud DB stores fire alarm logs only.
+* **Security & Free-Tier Rules:**
+  * Browser never connects directly to EMQX and holds zero MQTT credentials.
+  * Express enables `app.set('trust proxy', 1)` behind Render's HTTPS proxy and uses `HttpOnly` session cookies.
+  * Render Free sleeps after 15 min of HTTP inactivity (~30–50 s cold start); wake by opening the URL before demos and document under Thesis Limitations.
 ---
 
 ## 7. Thesis Experimental & Evaluation Protocol
@@ -470,25 +524,13 @@ Conduct in a ventilated area with fireproof tray, water/extinguisher, minimal fu
 | `K3` | Muting both LED & Buzzer could obscure escalating fire | Auto-unmute on any state escalation or after `300 s` (§6.2). |
 | `K4` | Fixed $2\text{ s}$ cadence increases Zigbee traffic vs. G0 | Measure loss in `S1-1`; if $> 3\%$, relax `REPORT_MS` to `3000`. |
 | `K5` | MQ-2 drift/humidity sensitivity; CCS811 eCO2 derived from VOC; Flame IR false triggers | Enforce full warmup, include steam/perfume/light nuisance runs, document physics in thesis. |
-| `K6` | **Credential Leak:** Reference files (`esp_ot_br.c`, `Node_RED_DATN.json`) contained plaintext Wi-Fi/HiveMQ passwords | Rotate Wi-Fi/HiveMQ passwords before deployment; keep all secrets strictly in git-ignored `secrets.h`. |
+| `K6` | **Credential Leak:** Legacy reference files (`esp_ot_br.c`, old `Node_RED_DATN.json`) contained plaintext Wi-Fi/HiveMQ passwords | Delete `Node_RED_DATN.json`; rotate old passwords; keep GW secrets in git-ignored `secrets.h` and cloud secrets in `.env` / Render env vars; never expose MQTT credentials to browsers. |
 | `K7` | Legacy doc conflicts (`GatewayPlan.md` / `GW_SCHEMATIC_SPEC.md` still list GPIO33, PWR_SENSE, prealert) | This `DEV_CODING_PLAN.md` v2.0 Final is the authoritative Single Source of Truth. |
 | `K8` | Fire testing safety | Minimal fuel, fireproof tray, ventilation, extinguisher/water on hand, supervision. |
 | `K9` | Agent hallucinating registers or ESP-IDF APIs | Paste §4 `S1-2` register bytes directly in prompts; verify new ESP-IDF/Zigbee headers and log in `docs/API_NOTES.md`. |
-
+| K10 | **Render Free Sleep & Cold Start:** Web Service sleeps after 15 min idle (subscriber pauses; ~30–50 s wake latency) | Open the web URL 1 min before live demos to wake the service; local LED/Buzzer remains the primary alarm; document cold start under Thesis Limitations. |
 ---
 
-## 9. Appendix: OpenCode Prompt Template & `AGENTS.md`
 
-### 9.1 Compact Task Prompt Template (DeepSeek on OpenCode)
-```markdown
-TASK: <ID> — <Short Title>
-GOAL: <1-2 sentences>
-CONTEXT (Read-only): AGENTS.md, STATE.md, docs/DEV_CODING_PLAN.md §<sec>, <relevant headers>.
-FILES TO CREATE/EDIT (Strictly limited to): <explicit file list>.
-INTERFACE (Keep verbatim): <function signatures from §1.3 / §5>.
-DATASHEET / CONSTANTS: <register bytes or pin constants if hardware task>.
-CONSTRAINTS: Follow Rules R1–R7 (§2). Pack new modules into a single .c/.h pair; minimal code meeting DoD; no speculative wrappers or extra files.
-VERIFICATION (Run and paste REAL output): <build / ctest command> + observable DoD. Update STATE.md (4 lines).
-OUT OF SCOPE: <explicit exclusions>.
 ```
 

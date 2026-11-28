@@ -38,6 +38,17 @@ static void safe_boot_outputs(void)
     gpio_set_level(RGB_B_GPIO, 0);
 }
 
+static void on_cloud_cmd(net_mqtt_cmd_t cmd)
+{
+    if (cmd == NET_CMD_MUTE) {
+        ESP_LOGI(TAG, "BU|HOST|CMD|MUTE|placeholder_s3_1");
+    } else if (cmd == NET_CMD_TEST) {
+        ESP_LOGI(TAG, "BU|HOST|CMD|TEST");
+        (void)net_mqtt_publish_alarm(GW_ID, "WARNING",
+                                     TEST_ALARM_RISK, TEST_ALARM_TEMP, TEST_ALARM_MQ2_MV, TEST_ALARM_HUM, TEST_ALARM_ECO2, TEST_ALARM_TVOC, TEST_ALARM_FLAME_MV);
+    }
+}
+
 void app_main(void)
 {
     safe_boot_outputs();
@@ -56,6 +67,8 @@ void app_main(void)
         .mqtt_user = MQTT_USER,
         .mqtt_pass = MQTT_PASS,
         .mqtt_client_id = MQTT_CLIENT_ID,
+        .gw_id = GW_ID,
+        .on_cmd = on_cloud_cmd,
     };
     esp_err_t net_err = net_mqtt_start(&mcfg);
     if (net_err != ESP_OK) {
@@ -70,7 +83,7 @@ void app_main(void)
         if (xQueueReceive(q, &rpt, pdMS_TO_TICKS(RPT_POLL_MS)) == pdTRUE) {
             uint32_t t_ms = (uint32_t)(esp_timer_get_time() / (int64_t)UART_LINK_MS_PER_S);
             uart_link_print_csv(&rpt, t_ms);
-            (void)net_mqtt_publish_sensor(&rpt, 0.0f, 0);
+            (void)net_mqtt_publish_telemetry(&rpt, 0.0f, "NORMAL");
         } else if (ping_left > 0) {
             ping_left--;
             esp_err_t err = uart_link_send_cmd(OP_PING, 0);
