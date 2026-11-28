@@ -1,10 +1,14 @@
 # TRẠNG THÁI THỰC THI DỰ ÁN (PROJECT STATE)
 
-- **Phase hiện tại:** Phase 3 — Minimal Cloud Web Dashboard & Fire Log (`S3-2a` + `S3-2b` đã xong code, build firmware và kiểm thử Web/DB/MQTT E2E; chờ chạy `cloud/sql/seed.sql` trên Aiven và nạp lại `gw_host` nếu muốn test 6-sensor alarm). `gw_host` chưa gọi `lib_fusion`/còi/LED (`S3-1`).
+- **Phase hiện tại:** Stage 2 — `lib_fusion` (`M1` hoàn thành, chờ người dùng nghiệm thu trước khi làm `M2`).
 - **Trạng thái Phase 0:** **G0 đạt, Phase 0 hoàn thành** (S1–S5 + 6 mục nghiệm thu `review.md` đạt).
-- **Nhánh Git:** `feat/S3-2a-cloud-db` (tách từ `master` `a4aaa80`).
+- **Nhánh Git:** `feat/S2-lib-fusion` (tách từ `master` `655ab1d`).
 - **Remote Git:** `origin` → `https://github.com/leonardo42ni/fire-alarm-multisensor.git` (public); `master` và tag `phase-0-done` đã push.
-- **Task vừa hoàn thành:** `S3-2b` (tối giản) — Backend `cloud/server.js` (EMQX `clean=true` + PostgreSQL Pool + HMAC cookie auth + `/ws`) & Dashboard SVG thuần `cloud/public/{index.html,app.js}`; đồng thời hoàn tất nốt 9 tham số `snprintf` trong `net_mqtt_publish_alarm()`.
+- **Task vừa hoàn thành:** `M1` (`S2-1` phần A) — Cài đặt bộ lọc gai `med3_push`, trung bình trượt `ma_push`, và hồi quy OLS `dT/dt` cửa sổ `60 s` chống tràn `uint32_t` (`ols_push`/`ols_slope_c_per_min`) kèm 7 unit test PC.
+  - **File:** `firmware/lib_fusion/{fusion_features.h,fusion_features.c,CMakeLists.txt}`, `tests/host/{CMakeLists.txt,test_features.c}`, `STATE.md`.
+  - **Verify:** `ctest --test-dir build_host --output-on-failure -V` PASS `6/6` (`Fusion_features`: `7/7` case PASS, 0 cảnh báo); `.\tools\build_all.ps1` PASS 3 firmware (`node_h2.bin` `0x6eb10`, `gw_h2.bin` `0x9b700`, `gw_host.bin` `0xf2ea0`, 0 cảnh báo).
+- **Task trước (`M0`):** Đồng bộ cờ `NODE_FLAG_*` (`shared_config.h`), đóng khung tham số `fusion_params.h` (`FUSION_PARAMS_DEFAULT`, 15 luật Sugeno, ngưỡng Tầng 3) và chuẩn hóa đường dẫn CMake phẳng cho `lib_fusion`.
+- **Task trước (`S3-2b` tối giản):** Backend `cloud/server.js` (EMQX `clean=true` + PostgreSQL Pool + HMAC cookie auth + `/ws`) & Dashboard SVG thuần `cloud/public/{index.html,app.js}`; đồng thời hoàn tất nốt 9 tham số `snprintf` trong `net_mqtt_publish_alarm()`.
   - **File:** `cloud/server.js`, `cloud/public/{index.html,app.js}`, `cloud/package.json`, `firmware/gw_host/components/net_mqtt/net_mqtt.c`, `docs/DEV_CODING_PLAN.md`.
   - **Verify:** `.\tools\build_all.ps1` PASS 3 firmware (`node_h2.bin` `0x6eb10`, `gw_h2.bin` `0x9b710`, `gw_host.bin` `0xf2ea0` / `0xd160` bytes free trong `0x100000`, 0 warning); `ctest --test-dir build_host` PASS `5/5`; `node --check` PASS; E2E `cloud/server.js` (`3099`) PASS cả HTTP (`401`/`200`), EMQX TLS (`POST /api/mute` → `gw/gw-01/cmd`), Aiven DB `alarm_logs` (`11` cột chuẩn) và WS `/ws` (`401` unauth / `init` auth). Ghi chú: bảng `users` Aiven hiện trống vì sau `DROP TABLE` chưa chạy lại `cloud/sql/seed.sql`.
 - **Task trước (`S3-2a`):** Rút gọn `gw_host` MQTT/TLS client (3 topic, bỏ SNTP/LWT/HB) + `cloud/sql/` 2 bảng (`users`, `alarm_logs`); HIL `COM12` PASS (`WIFI|GOT_IP` → `Certificate validated` → `BU|NET_MQTT|CONN|ONLINE`).
@@ -40,7 +44,7 @@
   - **ASAN/UBSAN:** PASS với Clang 23.1.5 MSYS2 CLANG64 (`-DENABLE_SANITIZERS=ON`, `build_host_san`), 5/5 CTest pass, không báo lỗi sanitizer. Đã cài `mingw-w64-clang-x86_64-clang` + `compiler-rt` (GCC UCRT64 14.2.0 không có runtime `libasan`/`libubsan`).
   - **Firmware:** `firmware/common/CMakeLists.txt` đăng ký 4 file `.c`; `idf.py -C firmware/node_h2|gw_h2|gw_host build` → PASS, không warning; `node_h2.bin` 0x6e1c0, `gw_h2.bin` 0x90200, `gw_host.bin` 0x27b20.
   - **Chưa làm (đúng phạm vi):** chưa nối `proto_ndjson` vào `uart_bridge`/`uart_link`; chưa đụng driver Phase 1.
-- **Task tiếp theo:** Chạy `cloud/sql/seed.sql` trên Aiven Web Query Editor, nạp lại `gw_host` (`COM12`) & test web local/Render cho `S3-2b`; sau đó chuyển sang Stage 1/Stage 2 (`S1-1`/`S1-2` hoặc `S2-1` `lib_fusion`).
+- **Task tiếp theo:** `M2` (`S2-1` phần B: baseline thích nghi `120 s` + EMA `600 s`, mặt nạ kênh hợp lệ và chuẩn hóa `[0, 1]` trong `fusion_features.h/.c` + `test_features.c`), sau khi người dùng nghiệm thu `M1`. Ghi chú Phase 3: còn chờ chạy `cloud/sql/seed.sql` trên Aiven nếu cần test lại web.
   - **HIL S1-3:** nạp `node_h2` + `gw_h2`, chạy 1 giờ, đếm đúng 1 `rpt`/chu kỳ node, `seq` tăng đơn điệu, mất ≤ 3%, không log bleed lên UART1.
   - **S1-4:** `docs/DEV_CODING_PLAN.md` §S1-4; đổi `BUZZER_GPIO` → 4, bỏ `PWR_SENSE`, thêm `uart_link` + `tools/log_csv.py`.
 - **Task trước:** `T-006` — Spike G0 Zigbee (coordinator + end device, fake EP10–EP15).
