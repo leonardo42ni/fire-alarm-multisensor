@@ -11,6 +11,7 @@ secrets.h
 .env
 .env.*
 !.env.example
+cloud/ca.pem
 
 # Python
 __pycache__/

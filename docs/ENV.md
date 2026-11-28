@@ -9,7 +9,7 @@
 | pyserial | 3.5 | Đã cài trong venv ESP-IDF Python 3.11.2; Python 3.15 mặc định chưa cài |
 | CMake | IDF bundled | Đã dùng để build thành công cả 3 firmware |
 | Ninja | IDF bundled | Đã dùng để build thành công cả 3 firmware |
-| Node.js | 20 LTS | Chưa xác minh (chưa cần cho T-002) |
+| Node.js | 18+ / 20 LTS | Đã xác minh `v18.20.8` qua `nvm` (chạy ổn định cho `cloud/` trên PC); Render dùng Node 20 |
 
 > **pyserial:** dùng Python của venv ESP-IDF để chạy `tools/serial_check.py --port ...`; nếu dùng Python 3.15 mặc định, cài thêm `python -m pip install "pyserial>=3.5"`.
 
@@ -120,3 +120,11 @@ git push origin --tags
 
 - Không dùng PlatformIO cho firmware.
 - Ghim phiên bản `esp-zigbee-lib`/`esp-zboss-lib` trong `dependencies.lock` và commit file đó khi bắt đầu dùng Component Manager.
+
+## Cloud Free-Tier Limits (S3-2a / §6.3)
+
+| Dịch vụ | Giới hạn Free Tier (cần xác minh trên console khi cấp phát) | Ghi chú cấu hình trong dự án |
+|---|---|---|
+| **EMQX Cloud Serverless** | 1M session-minutes/tháng, 1 GB traffic/tháng, tối đa 1.000 kết nối, hỗ trợ TLS 8883 (Public CA khớp `esp_crt_bundle_attach`); gói Free UI không mở ACL chi tiết theo topic | Kiến trúc tối giản dùng session chuẩn (`clean=true`), 3 topic (`gw/<gw_id>/{telemetry,alarm,cmd}`), tách riêng tài khoản `gw-01` & `backend-01`, trình duyệt không giữ credential MQTT |
+| **Aiven Cloud PostgreSQL** | 1 GB RAM, 5 GB disk, 1 service free, PostgreSQL SSL + CA (`ca.pem`), giới hạn ~20 connection; service free có thể tự tắt nếu không hoạt động lâu | Dùng `pg` Pool `max: 5` trong `cloud/server.js`, hỗ trợ `DB_CA_CERT` / `DB_CA_CERT_PATH`; chỉ lưu 2 bảng gọn (`users`, `alarm_logs`) |
+| **Render Free Web Service** | 512 MB RAM, 0.1 CPU, 750 giờ/tháng, có region Singapore; ngủ đông sau 15 phút không có HTTP request (cold start 30–50 s) | Dùng `app.set('trust proxy', 1)` cho cookie HTTPS; mở URL trước buổi demo để đánh thức server và ghi nhận cold start trong phần Limitations |
