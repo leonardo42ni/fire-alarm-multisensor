@@ -1,13 +1,17 @@
 # TRẠNG THÁI THỰC THI DỰ ÁN (PROJECT STATE)
 
-- **Phase hiện tại:** Phase 3 — Minimal Cloud Web Dashboard & Fire Log (`S3-2a` + `S3-2b` đã xong code, build firmware và kiểm thử Web/DB/MQTT E2E; chờ chạy `cloud/sql/seed.sql` trên Aiven và nạp lại `gw_host` nếu muốn test 6-sensor alarm). `gw_host` chưa gọi `lib_fusion`/còi/LED (`S3-1`).
+- **Phase hiện tại:** Phase 1 — `S1-2` hoàn thành (`feat/S1-2-node-sensors` đã chốt & chuẩn bị merge `master`), chuyển sang Hướng B (test pipeline 3 board cảm biến thật → EMQX → Web Dashboard + `log_csv.py`). Nhánh `feat/S2-lib-fusion` giữ nguyên tách biệt (`655fa46`).
 - **Trạng thái Phase 0:** **G0 đạt, Phase 0 hoàn thành** (S1–S5 + 6 mục nghiệm thu `review.md` đạt).
-- **Nhánh Git:** `feat/S3-2a-cloud-db` (tách từ `master` `a4aaa80`).
+- **Nhánh Git:** `master` (đã merge `feat/S1-2-node-sensors`; `feat/S2-lib-fusion` nằm độc lập ở commit WIP `655fa46`).
 - **Remote Git:** `origin` → `https://github.com/leonardo42ni/fire-alarm-multisensor.git` (public); `master` và tag `phase-0-done` đã push.
-- **Task vừa hoàn thành:** `S3-2b` (tối giản) — Backend `cloud/server.js` (EMQX `clean=true` + PostgreSQL Pool + HMAC cookie auth + `/ws`) & Dashboard SVG thuần `cloud/public/{index.html,app.js}`; đồng thời hoàn tất nốt 9 tham số `snprintf` trong `net_mqtt_publish_alarm()`.
-  - **File:** `cloud/server.js`, `cloud/public/{index.html,app.js}`, `cloud/package.json`, `firmware/gw_host/components/net_mqtt/net_mqtt.c`, `docs/DEV_CODING_PLAN.md`.
-  - **Verify:** `.\tools\build_all.ps1` PASS 3 firmware (`node_h2.bin` `0x6eb10`, `gw_h2.bin` `0x9b710`, `gw_host.bin` `0xf2ea0` / `0xd160` bytes free trong `0x100000`, 0 warning); `ctest --test-dir build_host` PASS `5/5`; `node --check` PASS; E2E `cloud/server.js` (`3099`) PASS cả HTTP (`401`/`200`), EMQX TLS (`POST /api/mute` → `gw/gw-01/cmd`), Aiven DB `alarm_logs` (`11` cột chuẩn) và WS `/ws` (`401` unauth / `init` auth). Ghi chú: bảng `users` Aiven hiện trống vì sau `DROP TABLE` chưa chạy lại `cloud/sql/seed.sql`.
-- **Task trước (`S3-2a`):** Rút gọn `gw_host` MQTT/TLS client (3 topic, bỏ SNTP/LWT/HB) + `cloud/sql/` 2 bảng (`users`, `alarm_logs`); HIL `COM12` PASS (`WIFI|GOT_IP` → `Certificate validated` → `BU|NET_MQTT|CONN|ONLINE`).
+- **Task vừa hoàn thành:** `S1-2` **ĐẠT (code + build + HIL 4 cảm biến thật `COM10`)** — Component `firmware/node_h2/components/sensors/` (`sensors.h/.c`, `gas_sensor.h`, `gas_ccs811.c`), `NODE_FLAG_*` trong `shared_config.h`, `REPORT_MS = 2000`, `FLAME_DO_ACTIVE_LEVEL = 0`.
+  - **Verify Build/CTest:** `.\tools\build_all.ps1` PASS 3 firmware (`node_h2.bin`, `gw_h2.bin`, `gw_host.bin`, 0 warning); `ctest --test-dir build_host` PASS `5/5` (`44` case); quét hàm cấm sạch.
+  - **Verify Phần cứng `COM10`:**
+    - **SHT31 (`0x44`) PASS:** `T = 24.08–25.62 °C`, `RH = 61.79–65.87 %`, không lỗi CRC.
+    - **CCS811 (`0x5A`) PASS:** `HW_ID = 0x81`, `INIT|PASS`, `eCO2 = 400–452 ppm`, `TVOC = 0–7 ppb`.
+    - **MQ-2 (`GPIO1`, cầu chia áp 22k/22k) PASS:** giảm mượt theo đường warmup `1290 → 684 mV`, hết `ADC_FAULT`.
+    - **Flame (`GPIO4` AO 22k/22k / `GPIO14` DO) PASS:** đã khóa `FLAME_DO_ACTIVE_LEVEL = 0` (active-LOW: bình thường `FLM ≈ 3968 mV`, `GPIO14=HIGH → DO=0`; chiếu đèn/có lửa `FLM` giảm, `GPIO14=LOW → DO=1`) và `FLAME_AO_INVERTED = 1`.
+- **Task trước (`S3-2b`):** Đạt code + build + E2E Web/DB/MQTT trên nhánh `master` (`655ab1d`).
 - **Task trước:** `S3-2` (Node-RED cũ) **đã thay thế theo quyết định chuyển sang Web + PostgreSQL (`S3-2a..S3-2e`)**.
 - **Task trước nữa:** `S1-4` **đạt code + build + CTest + HIL 3 board + đã merge `master` (`75a5817`)** — Component `uart_link` (`gw_host`), safe boot `GPIO4/25/26/27`, bỏ `PWR_SENSE`, và `tools/log_csv.py`.
   - **File:** `firmware/gw_host/components/uart_link/{CMakeLists.txt,include/uart_link.h,uart_link.c}` (31/249 dòng), `firmware/gw_host/main/{app_main.c,config.h,CMakeLists.txt}`, `tools/log_csv.py`, `data/raw/.gitkeep`, `docs/API_NOTES.md`.
@@ -40,7 +44,7 @@
   - **ASAN/UBSAN:** PASS với Clang 23.1.5 MSYS2 CLANG64 (`-DENABLE_SANITIZERS=ON`, `build_host_san`), 5/5 CTest pass, không báo lỗi sanitizer. Đã cài `mingw-w64-clang-x86_64-clang` + `compiler-rt` (GCC UCRT64 14.2.0 không có runtime `libasan`/`libubsan`).
   - **Firmware:** `firmware/common/CMakeLists.txt` đăng ký 4 file `.c`; `idf.py -C firmware/node_h2|gw_h2|gw_host build` → PASS, không warning; `node_h2.bin` 0x6e1c0, `gw_h2.bin` 0x90200, `gw_host.bin` 0x27b20.
   - **Chưa làm (đúng phạm vi):** chưa nối `proto_ndjson` vào `uart_bridge`/`uart_link`; chưa đụng driver Phase 1.
-- **Task tiếp theo:** Chạy `cloud/sql/seed.sql` trên Aiven Web Query Editor, nạp lại `gw_host` (`COM12`) & test web local/Render cho `S3-2b`; sau đó chuyển sang Stage 1/Stage 2 (`S1-1`/`S1-2` hoặc `S2-1` `lib_fusion`).
+- **Task tiếp theo:** Hướng B — Cắm đủ 3 board (`Node-H2` → `GW-H2` → `GW-HOST`) kiểm tra dữ liệu cảm biến thật chảy thẳng lên EMQX / Web Dashboard và thử ghi CSV qua `tools/log_csv.py`; sau đó chuyển nhánh `feat/S2-lib-fusion` làm `S2-1`/`S2-2`.
   - **HIL S1-3:** nạp `node_h2` + `gw_h2`, chạy 1 giờ, đếm đúng 1 `rpt`/chu kỳ node, `seq` tăng đơn điệu, mất ≤ 3%, không log bleed lên UART1.
   - **S1-4:** `docs/DEV_CODING_PLAN.md` §S1-4; đổi `BUZZER_GPIO` → 4, bỏ `PWR_SENSE`, thêm `uart_link` + `tools/log_csv.py`.
 - **Task trước:** `T-006` — Spike G0 Zigbee (coordinator + end device, fake EP10–EP15).

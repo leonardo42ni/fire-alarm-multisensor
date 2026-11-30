@@ -63,4 +63,11 @@
 #error "BENCH_MODE phai la 0 trong build release"
 #endif
 
+/* Unified node status flags (DEV_CODING_PLAN.md §1.4). */
+#define NODE_FLAG_FLAME_DO  (1u << 0) /* Digital flame output active */
+#define NODE_FLAG_SHT_FAIL  (1u << 1) /* SHT31 read/CRC failure */
+#define NODE_FLAG_GAS_BAD   (1u << 2) /* Gas sensor warming up or read error */
+#define NODE_FLAG_MQ2_WARM  (1u << 3) /* MQ-2 still within warmup uptime window */
+#define NODE_FLAG_ADC_FAULT (1u << 4) /* ADC out-of-range (<20 mV or >=3050 mV at pin) */
+
 #endif

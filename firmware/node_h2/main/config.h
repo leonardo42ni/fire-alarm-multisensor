@@ -72,6 +72,8 @@
 #define NODE_TRIG_QUEUE_LEN 4
 
 #define REPORT_TASK_STACK 4096
+#define REPORT_MS 2000u
+#define GAS_DRIVER_CCS811 1
 
 /* T-006 G0 spike fixtures. */
 #define SPIKE_REPORT_MS REPORT_PREALERT_MS

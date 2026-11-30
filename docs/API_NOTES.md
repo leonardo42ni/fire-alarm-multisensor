@@ -85,6 +85,20 @@ Chữ ký phải copy nguyên văn từ header đã cài, kèm đường dẫn v
 | `esp_mqtt_client_enqueue` | `int esp_mqtt_client_enqueue(esp_mqtt_client_handle_t client, const char *topic, const char *data, int len, int qos, int retain, bool store);` | `components/mqtt/esp-mqtt/include/mqtt_client.h:593` | ESP-IDF v5.5.5 | S3-2 |
 | `esp_mqtt_client_subscribe_single` | `int esp_mqtt_client_subscribe_single(esp_mqtt_client_handle_t client, const char *topic, int qos);` | `components/mqtt/esp-mqtt/include/mqtt_client.h:503` | ESP-IDF v5.5.5 | S3-2b |
 | `esp_mqtt_client_register_event` | `esp_err_t esp_mqtt_client_register_event(esp_mqtt_client_handle_t client, esp_mqtt_event_id_t event, esp_event_handler_t event_handler, void *event_handler_arg);` | `components/mqtt/esp-mqtt/include/mqtt_client.h:640` | ESP-IDF v5.5.5 | S3-2 |
+| `i2c_new_master_bus` | `esp_err_t i2c_new_master_bus(const i2c_master_bus_config_t *bus_config, i2c_master_bus_handle_t *ret_bus_handle);` | `components/esp_driver_i2c/include/driver/i2c_master.h:118` | ESP-IDF v5.5.5 | S1-2 |
+| `i2c_master_bus_add_device` | `esp_err_t i2c_master_bus_add_device(i2c_master_bus_handle_t bus_handle, const i2c_device_config_t *dev_config, i2c_master_dev_handle_t *ret_handle);` | `components/esp_driver_i2c/include/driver/i2c_master.h:131` | ESP-IDF v5.5.5 | S1-2 |
+| `i2c_master_transmit` | `esp_err_t i2c_master_transmit(i2c_master_dev_handle_t i2c_dev, const uint8_t *write_buffer, size_t write_size, int xfer_timeout_ms);` | `components/esp_driver_i2c/include/driver/i2c_master.h:169` | ESP-IDF v5.5.5 | S1-2 |
+| `i2c_master_transmit_receive` | `esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t i2c_dev, const uint8_t *write_buffer, size_t write_size, uint8_t *read_buffer, size_t read_size, int xfer_timeout_ms);` | `components/esp_driver_i2c/include/driver/i2c_master.h:208` | ESP-IDF v5.5.5 | S1-2 |
+| `i2c_master_receive` | `esp_err_t i2c_master_receive(i2c_master_dev_handle_t i2c_dev, uint8_t *read_buffer, size_t read_size, int xfer_timeout_ms);` | `components/esp_driver_i2c/include/driver/i2c_master.h:227` | ESP-IDF v5.5.5 | S1-2 |
+| `i2c_master_probe` | `esp_err_t i2c_master_probe(i2c_master_bus_handle_t bus_handle, uint16_t address, int xfer_timeout_ms);` | `components/esp_driver_i2c/include/driver/i2c_master.h:253` | ESP-IDF v5.5.5 | S1-2 |
+| `i2c_master_get_bus_handle` | `esp_err_t i2c_master_get_bus_handle(i2c_port_num_t port_num, i2c_master_bus_handle_t *ret_handle);` | `components/esp_driver_i2c/include/driver/i2c_master.h:358` | ESP-IDF v5.5.5 | S1-2 |
+| `adc_oneshot_new_unit` | `esp_err_t adc_oneshot_new_unit(const adc_oneshot_unit_init_cfg_t *init_config, adc_oneshot_unit_handle_t *ret_unit);` | `components/esp_adc/include/esp_adc/adc_oneshot.h:57` | ESP-IDF v5.5.5 | S1-2 |
+| `adc_oneshot_config_channel` | `esp_err_t adc_oneshot_config_channel(adc_oneshot_unit_handle_t handle, adc_channel_t channel, const adc_oneshot_chan_cfg_t *config);` | `components/esp_adc/include/esp_adc/adc_oneshot.h:72` | ESP-IDF v5.5.5 | S1-2 |
+| `adc_oneshot_read` | `esp_err_t adc_oneshot_read(adc_oneshot_unit_handle_t handle, adc_channel_t chan, int *out_raw);` | `components/esp_adc/include/esp_adc/adc_oneshot.h:89` | ESP-IDF v5.5.5 | S1-2 |
+| `adc_oneshot_io_to_channel` | `esp_err_t adc_oneshot_io_to_channel(int io_num, adc_unit_t * const unit_id, adc_channel_t * const channel);` | `components/esp_adc/include/esp_adc/adc_oneshot.h:117` | ESP-IDF v5.5.5 | S1-2 |
+| `adc_cali_create_scheme_curve_fitting` | `esp_err_t adc_cali_create_scheme_curve_fitting(const adc_cali_curve_fitting_config_t *config, adc_cali_handle_t *ret_handle);` | `components/esp_adc/include/esp_adc/adc_cali_scheme.h:44` | ESP-IDF v5.5.5 | S1-2 |
+| `adc_cali_raw_to_voltage` | `esp_err_t adc_cali_raw_to_voltage(adc_cali_handle_t handle, int raw, int *voltage);` | `components/esp_adc/include/esp_adc/adc_cali.h:54` | ESP-IDF v5.5.5 | S1-2 |
+| `gpio_get_level` | `int gpio_get_level(gpio_num_t gpio_num);` | `components/esp_driver_gpio/include/driver/gpio.h:155` | ESP-IDF v5.5.5 | S1-2 |
 
 ## Kiểu dữ liệu / hằng số đã xác minh
 
@@ -203,6 +217,10 @@ Chữ ký phải copy nguyên văn từ header đã cài, kèm đường dẫn v
 | `MQTT_EVENT_CONNECTED` / `DISCONNECTED` / `ERROR` | enum `esp_mqtt_event_id_t` (`= 1 / 2 / 0`) | `components/mqtt/esp-mqtt/include/mqtt_client.h:47-52` | S3-2 |
 | `MQTT_EVENT_DATA` | enum `esp_mqtt_event_id_t` (`= 6`); `ev->topic`, `ev->topic_len`, `ev->data`, `ev->data_len`, `ev->current_data_offset`, `ev->total_data_len` | `components/mqtt/esp-mqtt/include/mqtt_client.h:62-70` | S3-2b |
 | `WIFI_ALL_CHANNEL_SCAN` / `WIFI_CONNECT_AP_BY_SIGNAL` | enum `wifi_scan_method_t` / `wifi_sort_method_t` | `components/esp_wifi/include/esp_wifi_types_generic.h:356,363` | S3-2 |
+| `I2C_CLK_SRC_DEFAULT` | `= SOC_MOD_CLK_XTAL` (ESP32-H2 `soc_periph_i2c_clk_src_t`) | `components/soc/esp32h2/include/soc/clk_tree_defs.h:330` | S1-2 |
+| `ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED` | `#define ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED 1` (ESP32-H2) | `components/esp_adc/esp32h2/include/adc_cali_schemes.h:15` | S1-2 |
+| `ADC_ATTEN_DB_12` / `ADC_BITWIDTH_DEFAULT` | enum `adc_atten_t` (`= 3`) / `adc_bitwidth_t` (`= 0`) | `components/hal/include/hal/adc_types.h:51,59` | S1-2 |
+| `GPIO_MODE_INPUT` | `= GPIO_MODE_DEF_INPUT` (enum `gpio_mode_t`) | `components/hal/include/hal/gpio_types.h:99` | S1-2 |
 
 ## Ghi chú xác minh
 
@@ -283,3 +301,4 @@ Chữ ký phải copy nguyên văn từ header đã cài, kèm đường dẫn v
 - **S3-2 (2026-11-21):** `gw_host` thêm component `net_mqtt` (`esp_wifi` STA, `esp_netif_sntp`, `esp_mqtt_client` over TLS dùng `esp_crt_bundle_attach`, LWT `status/gateway` = `offline`, publish `sensor/<node>` non-blocking qua `esp_mqtt_client_enqueue`); `cloud/Node_RED_DATN.json` sạch credential (`K6`).
 - **S3-2b (2026-11-23):** Nâng cấp `net_mqtt` theo §6.3 (`site/<site>/gw/<gw>/{status,hb,telemetry,alarm,cmd}`), LWT/online JSON (`{"online":false/true}`), subscribe `cmd` QoS 1 bằng `esp_mqtt_client_subscribe_single`, parse `ack`/`test` qua `flat_get_str()`, heartbeat `10 s`.
 - **S3-2a tối giản (2026-11-23):** Cắt SNTP (đã kiểm `gw_host/sdkconfig`: `CONFIG_MBEDTLS_HAVE_TIME_DATE` chưa bật nên `esp_crt_bundle_attach` không đòi giờ hệ thống), cắt LWT/status và heartbeat 10 s; rút gọn về 3 topic `gw/<gw_id>/{telemetry,alarm,cmd}` và lệnh `mute`/`test`.
+- **S1-2 (2026-11-29):** `node_h2` thêm component `sensors` (`sensors.h/.c`, `gas_sensor.h`, `gas_ccs811.c`): I2C master 100 kHz (`scl_wait_us=20000` cho CCS811), quét bus `0x08..0x77`, SHT31 `0x44` CRC-8 (`{0xBE,0xEF}->0x92`), CCS811 `0x5A` (`HW_ID=0x81`, bỏ hack `T>24C`, bù `ENV_DATA`), ADC1 oneshot + curve-fitting (16 mẫu bỏ min/max, `ADC_DIV_RATIO=2.0`), Flame DO `GPIO14`, chu kỳ `REPORT_MS=2000`.
