@@ -1,15 +1,21 @@
 #include "fusion_features.h"
+#include "shared_config.h"
 
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
 
-#define OLS_MS_TO_S    1e-3
-#define OLS_S_PER_MIN  60.0
-#define OLS_MIN_VAR_UU 1e-9
-#define OLS_MIN_PTS    2u
-#define MA_MIN_WIN     1u
-#define MED3_TWO_SCALE 0.5f
+#define OLS_MS_TO_S        1e-3
+#define OLS_S_PER_MIN      60.0
+#define OLS_MIN_VAR_UU     1e-9
+#define OLS_MIN_PTS        2u
+#define MA_MIN_WIN         1u
+#define MED3_TWO_SCALE     0.5f
+#define BASE_MS_TO_S_F     1e-3f
+#define BASE_MAX_FWD_DT_MS 0x7FFFFFFFu
+#define NORM_MIN           0.0f
+#define NORM_MAX           1.0f
+#define FEAT_BIT(i)        ((uint8_t)(1u << (i)))
 
 void med3_reset(med3_t *m)
 {
@@ -171,4 +177,159 @@ bool ols_slope_c_per_min(const ols_t *ols, uint8_t min_samples,
     }
     *out_slope = (float)slope;
     return true;
+}
+
+void base_reset(base_ch_t *b)
+{
+    if (b != NULL) { memset(b, 0, sizeof(*b)); }
+}
+
+bool base_update(base_ch_t *b, float x, uint32_t t_ms, bool allow_update,
+                 const fusion_params_t *p)
+{
+    uint32_t dt_ms;
+    float    dt_s;
+
+    if (b == NULL || p == NULL || !isfinite(x)) {
+        return (b != NULL) ? b->ready : false;
+    }
+    if (!b->ready) {
+        if (!allow_update) { return false; }
+        if (!b->init_started) { b->init_started = true; b->init_start_ms = t_ms; }
+        b->init_sum += (double)x;
+        b->init_count++;
+        b->last_ms = t_ms;
+        if ((uint32_t)(t_ms - b->init_start_ms) >= p->base_init_ms) {
+            b->val = (float)(b->init_sum / (double)b->init_count);
+            b->ready = true;
+        }
+        return b->ready;
+    }
+
+    /* Advance last_ms while frozen so unfreezing resumes with a normal dt step. */
+    if (!allow_update) { b->last_ms = t_ms; return true; }
+    dt_ms = (uint32_t)(t_ms - b->last_ms);
+    b->last_ms = t_ms;
+    if (dt_ms == 0u || dt_ms > BASE_MAX_FWD_DT_MS) { return true; }
+    dt_s = (float)dt_ms * BASE_MS_TO_S_F;
+    if (dt_s > p->base_dt_max_s) { dt_s = p->base_dt_max_s; }
+    if (p->base_tau_s > 0.0f) {
+        b->val += (1.0f - expf(-dt_s / p->base_tau_s)) * (x - b->val);
+    }
+    return true;
+}
+
+float norm_clamp(float x, float lo, float hi)
+{
+    float v;
+    if (!isfinite(x) || !isfinite(lo) || !isfinite(hi) || hi <= lo) { return NORM_MIN; }
+    v = (x - lo) / (hi - lo);
+    if (v < NORM_MIN) { return NORM_MIN; }
+    return (v > NORM_MAX) ? NORM_MAX : v;
+}
+
+void feat_init(feat_state_t *st)
+{
+    if (st == NULL) { return; }
+    memset(st, 0, sizeof(*st));
+    ma_reset(&st->eco2_ma, FUSION_MA3_LEN);
+    ma_reset(&st->tvoc_ma, FUSION_MA3_LEN);
+    ma_reset(&st->mq2_ma, FUSION_MA5_LEN);
+    ma_reset(&st->flame_ma, FUSION_MA5_LEN);
+}
+
+static void feat_set(feat_t *out, int idx, float raw_x, const fusion_params_t *p)
+{
+    out->x[idx] = raw_x;
+    out->n[idx] = norm_clamp(raw_x, p->norm_lo[idx], p->norm_hi[idx]);
+    out->valid |= FEAT_BIT(idx);
+}
+
+static void feat_ma_ch(ma_t *ma, base_ch_t *base, float sample, uint32_t t_ms,
+                       bool allow_base, bool is_ratio, float sign,
+                       const fusion_params_t *p, int idx, feat_t *out)
+{
+    float filt = ma_push(ma, sample);
+
+    if (!base_update(base, filt, t_ms, allow_base, p)) { return; }
+    if (!is_ratio) {
+        feat_set(out, idx, filt - base->val, p);
+    } else if (fabsf(base->val) >= p->base_min_denom) {
+        feat_set(out, idx, sign * ((filt - base->val) / base->val), p);
+    }
+}
+
+void feat_update(feat_state_t *st, const fusion_params_t *p,
+                 const fusion_in_t *in, bool allow_base_update,
+                 feat_t *out, bool *warmup, bool *insufficient)
+{
+    bool gas_base_ready;
+    bool temp_ok;
+    bool gas_ok;
+
+    if (out != NULL) { memset(out, 0, sizeof(*out)); }
+    if (warmup != NULL) { *warmup = true; }
+    if (insufficient != NULL) { *insufficient = true; }
+    if (st == NULL || p == NULL || in == NULL || out == NULL) { return; }
+
+    if ((in->flags & NODE_FLAG_SHT_FAIL) == 0u) {
+        if (isfinite(in->temp)) {
+            float t_med = med3_push(&st->t_med3, in->temp);
+            float slope;
+            st->t_ema = st->t_ema_init
+                ? (st->t_ema + p->temp_ema_alpha * (t_med - st->t_ema)) : t_med;
+            st->t_ema_init = true;
+            ols_push(&st->t_ols, in->t_ms, t_med, p->ols_window_ms);
+            if (base_update(&st->b_temp, st->t_ema, in->t_ms, allow_base_update, p)) {
+                feat_set(out, F_T_D, st->t_ema - st->b_temp.val, p);
+            }
+            if (ols_slope_c_per_min(&st->t_ols, p->ols_min_samples,
+                                    p->ols_min_span_ms, &slope)) {
+                feat_set(out, F_T_RATE, slope, p);
+            }
+        }
+        if (isfinite(in->hum) &&
+            base_update(&st->b_hum, in->hum, in->t_ms, allow_base_update, p)) {
+            float dh = in->hum - st->b_hum.val;
+            feat_set(out, F_HUM_D, (dh > 0.0f) ? dh : 0.0f, p);
+        }
+    }
+
+    if ((in->flags & (NODE_FLAG_MQ2_WARM | NODE_FLAG_ADC_FAULT)) == 0u &&
+        isfinite(in->mq2_mv)) {
+        feat_ma_ch(&st->mq2_ma, &st->b_mq2, in->mq2_mv, in->t_ms,
+                   allow_base_update, true, 1.0f, p, F_SMOKE, out);
+    }
+    if ((in->flags & NODE_FLAG_GAS_BAD) == 0u) {
+        if (isfinite(in->eco2)) {
+            feat_ma_ch(&st->eco2_ma, &st->b_eco2, in->eco2, in->t_ms,
+                       allow_base_update, false, 1.0f, p, F_ECO2_D, out);
+        }
+        if (isfinite(in->tvoc)) {
+            feat_ma_ch(&st->tvoc_ma, &st->b_tvoc, in->tvoc, in->t_ms,
+                       allow_base_update, false, 1.0f, p, F_TVOC_D, out);
+        }
+    }
+    if ((in->flags & NODE_FLAG_ADC_FAULT) == 0u && isfinite(in->flame_mv)) {
+        float fl_sign = p->flame_ao_inverted ? 1.0f : -1.0f;
+        feat_ma_ch(&st->flame_ma, &st->b_flame, in->flame_mv, in->t_ms,
+                   allow_base_update, true, fl_sign, p, F_FLAME, out);
+    }
+    if ((in->flags & NODE_FLAG_FLAME_DO) != 0u) {
+        if ((out->valid & FEAT_BIT(F_FLAME)) == 0u) {
+            out->x[F_FLAME] = p->norm_hi[F_FLAME];
+        }
+        out->n[F_FLAME] = NORM_MAX;
+        out->valid |= FEAT_BIT(F_FLAME);
+    }
+
+    gas_base_ready = st->b_mq2.ready || st->b_eco2.ready || st->b_tvoc.ready;
+    if (warmup != NULL) {
+        *warmup = ((in->flags & (NODE_FLAG_MQ2_WARM | NODE_FLAG_GAS_BAD)) != 0u) ||
+                  !st->b_temp.ready || !gas_base_ready;
+    }
+    temp_ok = (out->valid & FEAT_BIT(F_T_D)) != 0u;
+    gas_ok = (out->valid & (FEAT_BIT(F_SMOKE) | FEAT_BIT(F_ECO2_D) |
+                            FEAT_BIT(F_TVOC_D))) != 0u;
+    if (insufficient != NULL) { *insufficient = !temp_ok || !gas_ok; }
 }

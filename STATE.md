@@ -1,12 +1,18 @@
 # TRẠNG THÁI THỰC THI DỰ ÁN (PROJECT STATE)
 
-- **Phase hiện tại:** Stage 2 — `lib_fusion` (`M1` hoàn thành, chờ người dùng nghiệm thu trước khi làm `M2`).
+- **Phase hiện tại:** Stage 2 — `lib_fusion` (`M7a` / hạ tầng `S2-3` hoàn tất trên PC, chờ nghiệm thu & thu CSV thực tế sau `S1-2` để làm `M7b`).
 - **Trạng thái Phase 0:** **G0 đạt, Phase 0 hoàn thành** (S1–S5 + 6 mục nghiệm thu `review.md` đạt).
-- **Nhánh Git:** `feat/S2-lib-fusion` (tách từ `master` `655ab1d`).
+- **Nhánh Git:** `feat/S2-lib-fusion` (tách từ `master` `655ab1d`, checkpoint `655fa46`).
 - **Remote Git:** `origin` → `https://github.com/leonardo42ni/fire-alarm-multisensor.git` (public); `master` và tag `phase-0-done` đã push.
-- **Task vừa hoàn thành:** `M1` (`S2-1` phần A) — Cài đặt bộ lọc gai `med3_push`, trung bình trượt `ma_push`, và hồi quy OLS `dT/dt` cửa sổ `60 s` chống tràn `uint32_t` (`ols_push`/`ols_slope_c_per_min`) kèm 7 unit test PC.
-  - **File:** `firmware/lib_fusion/{fusion_features.h,fusion_features.c,CMakeLists.txt}`, `tests/host/{CMakeLists.txt,test_features.c}`, `STATE.md`.
-  - **Verify:** `ctest --test-dir build_host --output-on-failure -V` PASS `6/6` (`Fusion_features`: `7/7` case PASS, 0 cảnh báo); `.\tools\build_all.ps1` PASS 3 firmware (`node_h2.bin` `0x6eb10`, `gw_h2.bin` `0x9b700`, `gw_host.bin` `0xf2ea0`, 0 cảnh báo).
+- **Task vừa hoàn thành:** `M7a` (`S2-3` phần PC) — Tạo công cụ phát lại C thuần `tests/host/fusion_replay.c` (đọc cả CSV 24 cột `log_csv.py` & CSV mẫu 25 cột `articles/`, hỗ trợ `--base-init-ms`, `--ols-min-span-ms`, `--ols-min-samples`, `--rule5-nl`, `--flame-inverted`) và script đánh giá `tools/eval.py` (chia run-level `loor`/`holdout`, so sánh `Fuzzy_v1` vs `Fuzzy_v2_R5NL` vs 3 baseline `B1/B2/B3` & Rule 5 ablation diff). Giữ nguyên `fusion_params.h` chưa đóng băng tới khi đo thật ở `M7b`.
+  - **File:** `tests/host/{fusion_replay.c,CMakeLists.txt}`, `tools/eval.py`, `STATE.md`.
+  - **Verify:** GCC `ctest --test-dir build_host --output-on-failure -V` PASS `9/9` (`fusion_replay.exe` build 0 cảnh báo); `eval.py` chạy thử 11 kịch bản `articles/dataset_fire_smoldering_and_nuisance_replay.csv` (`Fuzzy_v1`: Recall `100%`, FA `0/6`, Med $t_d$ `8.00 s`; `Fuzzy_v2_R5NL`: Recall `100%`, FA `0/6`, Med $t_d$ `6.00 s`; `B1`: `80%/1FA`; `B2`: `0%/1FA`; `B3`: `80%/3FA`) + smoke test CSV 24 cột PASS.
+- **Task trước (`M6` / hoàn tất `S2-2`):** Tạo lớp mặt tiền `fusion.h`/`fusion.c` (`fusion_out_t`, `fusion_t`, `fusion_init`, `fusion_update`, `fusion_tick`, `fusion_state`) nối đủ 3 tầng kèm vòng hồi tiếp `ST_NORMAL` và chuyển tiếp `fusion_params_t` cho `INFER_FUZZY`, kèm 6 test tích hợp đầu-cuối & hoán đổi mock `infer_engine_t` trong `test_fusion.c` (`6/6` PASS).
+- **Task trước (`M5` / `S2-2` phần C):** Cài đặt Tầng 3 Decision Supervisor (`fstate_t`, `decide_state_t`, `decide_init`, `decide_update`, `decide_tick`) trong `fusion_decide.h/.c`: hysteresis `10`, `N_UP=2` (theo `min(target)` + carryover), `N_DOWN=5` từng nấc, `FIRE Latch 60 s` chống tràn `uint32_t`, và bảo vệ cứng EN 54-5 Class A1 (`T >= 65 C x 2`) (`6/6` PASS).
+- **Task trước (`M4` / `S2-2` phần B):** Cài đặt đánh giá 15 luật Sugeno (`eval_rule`, `lookup_term`), giải mờ trung bình trọng số (`fuzzy_infer`) và engine cắm rút `INFER_FUZZY` trong `fusion_infer.h`/`infer_fuzzy.c` (`8/8` PASS).
+- **Task trước (`M3` / `S2-2` phần A):** Tạo giao diện engine suy diễn (`infer_out_t`, `infer_engine_t`, `fuzz_mf_t`) trong `fusion_infer.h`, cài đặt hàm thuộc hình thang `fuzzy_trapmf`, mờ hóa biến `fuzzy_fuzzify_var`, và ánh xạ đầu vào 6 kênh kèm `G = max(eCO2, TVOC)` (`fuzzy_build_inputs`) trong `infer_fuzzy.c` (`4/4` PASS).
+- **Task trước (`M2` / hoàn tất `S2-1`):** Cài đặt đường nền thích nghi từng kênh (`120 s` trung bình khởi tạo + EMA `600 s`, đóng băng mượt khi `!allow_base_update`), mặt nạ kênh hợp lệ (`NODE_FLAG_*`, ưu tiên `FLAME_DO`), `warmup`/`insufficient`, và chuẩn hóa `[0, 1]` (`norm_clamp`) trong `fusion_features.h/.c` + 5 test mới trong `test_features.c` (`12/12` PASS).
+- **Task trước (`M1` / `S2-1` phần A):** Cài đặt bộ lọc gai `med3_push`, trung bình trượt `ma_push`, và hồi quy OLS `dT/dt` cửa sổ `60 s` chống tràn `uint32_t` (`ols_push`/`ols_slope_c_per_min`) kèm 7 unit test PC.
 - **Task trước (`M0`):** Đồng bộ cờ `NODE_FLAG_*` (`shared_config.h`), đóng khung tham số `fusion_params.h` (`FUSION_PARAMS_DEFAULT`, 15 luật Sugeno, ngưỡng Tầng 3) và chuẩn hóa đường dẫn CMake phẳng cho `lib_fusion`.
 - **Task trước (`S3-2b` tối giản):** Backend `cloud/server.js` (EMQX `clean=true` + PostgreSQL Pool + HMAC cookie auth + `/ws`) & Dashboard SVG thuần `cloud/public/{index.html,app.js}`; đồng thời hoàn tất nốt 9 tham số `snprintf` trong `net_mqtt_publish_alarm()`.
   - **File:** `cloud/server.js`, `cloud/public/{index.html,app.js}`, `cloud/package.json`, `firmware/gw_host/components/net_mqtt/net_mqtt.c`, `docs/DEV_CODING_PLAN.md`.
@@ -44,7 +50,7 @@
   - **ASAN/UBSAN:** PASS với Clang 23.1.5 MSYS2 CLANG64 (`-DENABLE_SANITIZERS=ON`, `build_host_san`), 5/5 CTest pass, không báo lỗi sanitizer. Đã cài `mingw-w64-clang-x86_64-clang` + `compiler-rt` (GCC UCRT64 14.2.0 không có runtime `libasan`/`libubsan`).
   - **Firmware:** `firmware/common/CMakeLists.txt` đăng ký 4 file `.c`; `idf.py -C firmware/node_h2|gw_h2|gw_host build` → PASS, không warning; `node_h2.bin` 0x6e1c0, `gw_h2.bin` 0x90200, `gw_host.bin` 0x27b20.
   - **Chưa làm (đúng phạm vi):** chưa nối `proto_ndjson` vào `uart_bridge`/`uart_link`; chưa đụng driver Phase 1.
-- **Task tiếp theo:** `M2` (`S2-1` phần B: baseline thích nghi `120 s` + EMA `600 s`, mặt nạ kênh hợp lệ và chuẩn hóa `[0, 1]` trong `fusion_features.h/.c` + `test_features.c`), sau khi người dùng nghiệm thu `M1`. Ghi chú Phase 3: còn chờ chạy `cloud/sql/seed.sql` trên Aiven nếu cần test lại web.
+- **Task tiếp theo:** Triển khai & nạp driver cảm biến thật **`S1-2`** lên `node_h2` (và chỉnh `REPORT_MS = 2000`) $\rightarrow$ thu tối thiểu $20$ run thực tế vào `data/raw/*.csv` qua `tools/log_csv.py` $\rightarrow$ **`M7b`** (hiệu chỉnh thực tế & đóng băng `fusion_params.h`), hoặc **`M8`** (`S2-4` tùy chọn: `train_tree.py` / `INFER_TREE`). Ghi chú Phase 3: còn chờ chạy `cloud/sql/seed.sql` trên Aiven nếu cần test lại web.
   - **HIL S1-3:** nạp `node_h2` + `gw_h2`, chạy 1 giờ, đếm đúng 1 `rpt`/chu kỳ node, `seq` tăng đơn điệu, mất ≤ 3%, không log bleed lên UART1.
   - **S1-4:** `docs/DEV_CODING_PLAN.md` §S1-4; đổi `BUZZER_GPIO` → 4, bỏ `PWR_SENSE`, thêm `uart_link` + `tools/log_csv.py`.
 - **Task trước:** `T-006` — Spike G0 Zigbee (coordinator + end device, fake EP10–EP15).
