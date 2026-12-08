@@ -13,7 +13,6 @@
 #define REG_ALG_RESULT  0x02u
 #define REG_ENV_DATA    0x05u
 #define REG_HW_ID       0x20u
-#define REG_ERROR_ID    0xE0u
 #define REG_APP_START   0xF4u
 #define REG_SW_RESET    0xFFu
 
@@ -21,19 +20,20 @@
 #define ST_DATA_READY   0x08u
 #define ST_APP_VALID    0x10u
 #define ST_FW_MODE      0x80u
+#define ERR_MAX_RESIST  0x08u
 
 #define I2C_XFER_MS     100
 #define ENV_T_MIN       (-25.0f)
 #define ENV_T_MAX       50.0f
 #define ENV_RH_MIN      0.0f
 #define ENV_RH_MAX      100.0f
-#define RESET_WAIT_MS   20u
 
 static const char *TAG = "GAS";
 static i2c_master_dev_handle_t s_dev;
 static bool s_ok;
 static int64_t s_ready_since_us;
 static int64_t s_last_try_us;
+static int64_t s_last_env_us;
 
 static void wait_ms(uint32_t ms)
 {
@@ -96,7 +96,7 @@ esp_err_t gas_init(void)
         s_ok = false;
         return err;
     }
-    wait_ms(RESET_WAIT_MS);
+    wait_ms(GAS_RESET_WAIT_MS);
 
     uint8_t st = 0;
     err = reg_read(REG_STATUS, &st, 1);
@@ -112,7 +112,7 @@ esp_err_t gas_init(void)
         s_ok = false;
         return err;
     }
-    wait_ms(RESET_WAIT_MS);
+    wait_ms(GAS_RESET_WAIT_MS);
 
     err = reg_read(REG_STATUS, &st, 1);
     if (err != ESP_OK || (st & ST_FW_MODE) == 0u) {
@@ -129,6 +129,7 @@ esp_err_t gas_init(void)
     }
 
     s_ready_since_us = esp_timer_get_time();
+    s_last_env_us = 0;
     s_ok = true;
     ESP_LOGI(TAG, "BU|CCS811|INIT|PASS");
     return ESP_OK;
@@ -138,6 +139,10 @@ esp_err_t gas_set_env(float t_c, float rh)
 {
     if (!s_ok || s_dev == NULL) {
         return ESP_ERR_INVALID_STATE;
+    }
+    int64_t now = esp_timer_get_time();
+    if (s_last_env_us != 0 && (now - s_last_env_us) < (int64_t)GAS_ENV_UPDATE_MS * 1000LL) {
+        return ESP_OK;
     }
     if (t_c < ENV_T_MIN) t_c = ENV_T_MIN;
     if (t_c > ENV_T_MAX) t_c = ENV_T_MAX;
@@ -153,7 +158,11 @@ esp_err_t gas_set_env(float t_c, float rh)
         (uint8_t)(t_raw >> 8),
         (uint8_t)(t_raw & 0xFFu),
     };
-    return i2c_master_transmit(s_dev, pkt, sizeof(pkt), I2C_XFER_MS);
+    esp_err_t err = i2c_master_transmit(s_dev, pkt, sizeof(pkt), I2C_XFER_MS);
+    if (err == ESP_OK) {
+        s_last_env_us = now;
+    }
+    return err;
 }
 
 esp_err_t gas_read(uint16_t *eco2, uint16_t *tvoc, bool *ready)
@@ -173,30 +182,24 @@ esp_err_t gas_read(uint16_t *eco2, uint16_t *tvoc, bool *ready)
         }
     }
 
-    uint8_t st = 0;
-    esp_err_t err = reg_read(REG_STATUS, &st, 1);
+    uint8_t raw[8] = {0};
+    esp_err_t err = reg_read(REG_ALG_RESULT, raw, sizeof(raw));
     if (err != ESP_OK) {
         s_ok = false;
         return err;
     }
+
+    uint8_t st = raw[4];
+    uint8_t eid = raw[5];
     if ((st & ST_ERROR) != 0u) {
-        uint8_t eid = 0;
-        (void)reg_read(REG_ERROR_ID, &eid, 1);
         ESP_LOGW(TAG, "BU|CCS811|ERR|st=0x%02x|id=0x%02x", st, eid);
-        if ((st & ST_FW_MODE) == 0u) {
+        if ((st & ST_FW_MODE) == 0u || (eid & ERR_MAX_RESIST) != 0u) {
             s_ok = false;
         }
         return ESP_FAIL;
     }
     if ((st & ST_DATA_READY) == 0u) {
         return ESP_OK;
-    }
-
-    uint8_t raw[8] = {0};
-    err = reg_read(REG_ALG_RESULT, raw, sizeof(raw));
-    if (err != ESP_OK) {
-        s_ok = false;
-        return err;
     }
 
     *eco2 = (uint16_t)(((uint16_t)raw[0] << 8) | raw[1]);

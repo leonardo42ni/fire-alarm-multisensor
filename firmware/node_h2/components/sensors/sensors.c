@@ -244,9 +244,7 @@ void sensors_read(node_snapshot_t *out, uint32_t seq)
     float t = NAN;
     float rh = NAN;
     esp_err_t sht_err = sht31_read(&t, &rh);
-    if (sht_err == ESP_OK) {
-        (void)gas_set_env(t, rh);
-    } else {
+    if (sht_err != ESP_OK) {
         flags |= NODE_FLAG_SHT_FAIL;
     }
     out->temp = t;
@@ -256,6 +254,9 @@ void sensors_read(node_snapshot_t *out, uint32_t seq)
     uint16_t tvoc = 0;
     bool gas_ready = false;
     esp_err_t gas_err = gas_read(&eco2, &tvoc, &gas_ready);
+    if (sht_err == ESP_OK) {
+        (void)gas_set_env(t, rh);
+    }
     if (gas_err == ESP_OK && gas_ready) {
         s_last_eco2 = eco2;
         s_last_tvoc = tvoc;

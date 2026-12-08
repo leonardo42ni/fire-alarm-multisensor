@@ -28,6 +28,12 @@
 #ifndef GAS_RETRY_BACKOFF_MS
 #define GAS_RETRY_BACKOFF_MS 5000u
 #endif
+#ifndef GAS_RESET_WAIT_MS
+#define GAS_RESET_WAIT_MS 100u
+#endif
+#ifndef GAS_ENV_UPDATE_MS
+#define GAS_ENV_UPDATE_MS 60000u
+#endif
 #ifndef GAS_STABLE_MS
 #if BENCH_MODE
 #define GAS_STABLE_MS (2u * 60u * 1000u)
