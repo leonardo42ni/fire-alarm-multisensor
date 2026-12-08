@@ -5,13 +5,11 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_system.h"
-#include "esp_timer.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
 
+#include "alarm_out.h"
 #include "config.h"
+#include "fusion_task.h"
 #include "net_mqtt.h"
-#include "proto_ndjson.h"
 #include "uart_link.h"
 #include "version.h"
 
@@ -41,7 +39,8 @@ static void safe_boot_outputs(void)
 static void on_cloud_cmd(net_mqtt_cmd_t cmd)
 {
     if (cmd == NET_CMD_MUTE) {
-        ESP_LOGI(TAG, "BU|HOST|CMD|MUTE|placeholder_s3_1");
+        alarm_out_mute();
+        ESP_LOGI(TAG, "BU|HOST|CMD|MUTE");
     } else if (cmd == NET_CMD_TEST) {
         ESP_LOGI(TAG, "BU|HOST|CMD|TEST");
         (void)net_mqtt_publish_alarm(GW_ID, "WARNING",
@@ -57,6 +56,29 @@ void app_main(void)
     ESP_LOGI(TAG, "version=%s", FW_VERSION);
     ESP_LOGI(TAG, "reset_reason=%d", (int)esp_reset_reason());
 
+    const alarm_out_cfg_t acfg = {
+        .rgb_r_gpio = RGB_R_GPIO,
+        .rgb_g_gpio = RGB_G_GPIO,
+        .rgb_b_gpio = RGB_B_GPIO,
+        .buzzer_gpio = BUZZER_GPIO,
+        .button_gpio = BUTTON_GPIO,
+        .ledc_freq_hz = RGB_LEDC_FREQ_HZ,
+        .yellow_r_duty = RGB_YELLOW_R_DUTY,
+        .yellow_g_duty = RGB_YELLOW_G_DUTY,
+        .max_duty = RGB_MAX_DUTY,
+        .task_ms = ALARM_TASK_MS,
+        .mute_s = MUTE_DEFAULT_S,
+        .debounce_ms = BTN_DEBOUNCE_MS,
+        .warn_beep_period_ms = ALARM_WARN_BEEP_PERIOD_MS,
+        .warn_beep_on_ms = ALARM_WARN_BEEP_ON_MS,
+        .fire_beep_half_ms = ALARM_FIRE_BEEP_HALF_MS,
+        .warn_led_half_ms = ALARM_WARN_LED_HALF_MS,
+        .fire_led_half_ms = ALARM_FIRE_LED_HALF_MS,
+        .offline_led_half_ms = ALARM_OFFLINE_LED_HALF_MS,
+        .task_stack = ALARM_TASK_STACK,
+        .task_prio = ALARM_TASK_PRIO,
+    };
+    ESP_ERROR_CHECK(alarm_out_start(&acfg));
     ESP_ERROR_CHECK(uart_link_start());
 
     const net_mqtt_cfg_t mcfg = {
@@ -75,19 +97,5 @@ void app_main(void)
         ESP_LOGW(TAG, "BU|HOST|NET_MQTT|FAIL|%s", esp_err_to_name(net_err));
     }
 
-    QueueHandle_t q = uart_link_rpt_queue();
-    int ping_left = 2;
-    rpt_t rpt;
-
-    for (;;) {
-        if (xQueueReceive(q, &rpt, pdMS_TO_TICKS(RPT_POLL_MS)) == pdTRUE) {
-            uint32_t t_ms = (uint32_t)(esp_timer_get_time() / (int64_t)UART_LINK_MS_PER_S);
-            uart_link_print_csv(&rpt, t_ms);
-            (void)net_mqtt_publish_telemetry(&rpt, 0.0f, "NORMAL");
-        } else if (ping_left > 0) {
-            ping_left--;
-            esp_err_t err = uart_link_send_cmd(OP_PING, 0);
-            ESP_LOGI(TAG, "BU|HOST|PING|%s", esp_err_to_name(err));
-        }
-    }
+    ESP_ERROR_CHECK(fusion_task_start(FUSION_TASK_STACK, FUSION_TASK_PRIO, RPT_POLL_MS));
 }

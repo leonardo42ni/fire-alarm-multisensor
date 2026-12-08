@@ -302,3 +302,9 @@ Chữ ký phải copy nguyên văn từ header đã cài, kèm đường dẫn v
 - **S3-2b (2026-11-23):** Nâng cấp `net_mqtt` theo §6.3 (`site/<site>/gw/<gw>/{status,hb,telemetry,alarm,cmd}`), LWT/online JSON (`{"online":false/true}`), subscribe `cmd` QoS 1 bằng `esp_mqtt_client_subscribe_single`, parse `ack`/`test` qua `flat_get_str()`, heartbeat `10 s`.
 - **S3-2a tối giản (2026-11-23):** Cắt SNTP (đã kiểm `gw_host/sdkconfig`: `CONFIG_MBEDTLS_HAVE_TIME_DATE` chưa bật nên `esp_crt_bundle_attach` không đòi giờ hệ thống), cắt LWT/status và heartbeat 10 s; rút gọn về 3 topic `gw/<gw_id>/{telemetry,alarm,cmd}` và lệnh `mute`/`test`.
 - **S1-2 (2026-11-29):** `node_h2` thêm component `sensors` (`sensors.h/.c`, `gas_sensor.h`, `gas_ccs811.c`): I2C master 100 kHz (`scl_wait_us=20000` cho CCS811), quét bus `0x08..0x77`, SHT31 `0x44` CRC-8 (`{0xBE,0xEF}->0x92`), CCS811 `0x5A` (`HW_ID=0x81`, bỏ hack `T>24C`, bù `ENV_DATA`), ADC1 oneshot + curve-fitting (16 mẫu bỏ min/max, `ADC_DIV_RATIO=2.0`), Flame DO `GPIO14`, chu kỳ `REPORT_MS=2000`.
+- **S3-1 (2026-12-04):** Đối chiếu ESP-IDF v5.5.5 LEDC & GPIO cho `gw_host/components/alarm_out`:
+  - `ledc_timer_config_t`, `ledc_channel_config_t`, `ledc_timer_config()`, `ledc_channel_config()`, `ledc_set_duty()`, `ledc_update_duty()`: `components/esp_driver_ledc/include/driver/ledc.h:51,69,133,159,181,295`.
+  - `LEDC_LOW_SPEED_MODE`, `LEDC_INTR_DISABLE`, `LEDC_TIMER_0`, `LEDC_CHANNEL_0..2`, `LEDC_TIMER_8_BIT`: `components/hal/include/hal/ledc_types.h:22,27,91,99-101,120`.
+  - `LEDC_AUTO_CLK`: `components/soc/esp32/include/soc/clk_tree_defs.h:440`.
+  - `GPIO_PULLUP_ENABLE`: `components/hal/include/hal/gpio_types.h:108`.
+  - Bảng phân vùng `SINGLE_APP_LARGE` (`factory = 1500K`): `components/partition_table/partitions_singleapp_large.csv:5`.
