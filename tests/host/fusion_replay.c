@@ -194,13 +194,14 @@ static void print_usage(const char *prog)
     fprintf(stderr,
             "Usage: %s <input.csv> [output.csv] [--base-init-ms <ms>]\n"
             "          [--ols-min-span-ms <ms>] [--ols-min-samples <n>]\n"
-            "          [--rule5-nl] [--flame-inverted]\n",
+            "          [--rule5-nl] [--flame-inverted] [--engine fuzzy|tree|hybrid]\n",
             prog);
 }
 
 int main(int argc, char **argv)
 {
     fusion_params_t params = FUSION_PARAMS_DEFAULT;
+    const infer_engine_t *eng = &INFER_FUZZY;
     const char *in_path = NULL;
     const char *out_path = NULL;
     FILE *fin = NULL;
@@ -225,6 +226,18 @@ int main(int argc, char **argv)
             params.rules[REPLAY_RULE5_IDX].terms[FUZZ_S] = TERM_NL;
         } else if (strcmp(arg, "--flame-inverted") == 0) {
             params.flame_ao_inverted = true;
+        } else if (strcmp(arg, "--engine") == 0 && (i + 1) < argc) {
+            const char *ename = argv[++i];
+            if (strcmp(ename, "fuzzy") == 0) {
+                eng = &INFER_FUZZY;
+            } else if (strcmp(ename, "tree") == 0) {
+                eng = &INFER_TREE;
+            } else if (strcmp(ename, "hybrid") == 0) {
+                eng = &INFER_HYBRID;
+            } else {
+                fprintf(stderr, "fusion_replay: unknown engine '%s'\n", ename);
+                return 2;
+            }
         } else if (arg[0] == '-' && arg[1] != '\0') {
             print_usage(argv[0]);
             return 2;
@@ -322,7 +335,7 @@ int main(int argc, char **argv)
             run_id = "run0";
         }
         if (!initialized || strcmp(run_id, prev_run) != 0) {
-            fusion_init(&fus, &params, &INFER_FUZZY);
+            fusion_init(&fus, &params, eng);
             snprintf(prev_run, sizeof(prev_run), "%s", run_id);
             initialized = true;
         }

@@ -65,6 +65,13 @@ typedef enum {
 #define FUSION_RULE_COUNT      15u
 #define FUSION_FIRED_HARD_TEMP (1u << 31)
 
+/* Hybrid engine (Fuzzy + Random Forest) constants. */
+#define FUSION_HYBRID_TREE_WEIGHT 0.5f
+#define FUSION_HYBRID_RISK_MAX    100.0f
+#define FUSION_HYBRID_FUZZ_MASK   0x0000FFFFu
+#define FUSION_HYBRID_TREE_MASK   0x000000FFu
+#define FUSION_HYBRID_TREE_SHIFT  16u
+
 /* Trapezoidal membership function breakpoints (a <= b <= c <= d). */
 typedef struct {
     float a, b, c, d;

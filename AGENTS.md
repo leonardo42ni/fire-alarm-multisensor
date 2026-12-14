@@ -37,3 +37,20 @@ Bias toward **caution, flat C99, and Happy Path stability** (undergraduate thesi
 2. **Protect Tests:** Never modify, delete, or loosen assertions in `tests/host/` to force a pass. Fix application code or report failure.
 3. **Self-Review & Real Proof:** Before reporting done, inspect `git diff` against Sections 1 & 2, run `ctest` and/or `.\tools\build_all.ps1`, and paste actual output. If no board is attached for hardware tasks, state: *"Build/CTest passed, awaiting HIL check."*
 4. **Closeout:** Update `STATE.md` (4 lines: current stage/task, branch, last completed, exact next step).
+
+## 4. Thesis Report Writing Rules (Vietnamese Academic Style)
+When drafting or editing thesis chapters (`*.md`, `*.tex`, report sections):
+1. **Language & Objective Tone:**
+   - Write in clear, formal **Vietnamese** technical prose using third-person impersonal voice (*"Hệ thống được thiết kế..."*, *"Kết quả cho thấy..."*). Never use first-person pronouns (*"tôi"*, *"mình"*, *"em"*, *"chúng ta"*).
+   - Keep standard English engineering terms untranslated where appropriate (*Zigbee, Coordinator, End Device, Data Fusion, Fuzzy Logic, Hysteresis, Payload*) and expand acronyms on first use.
+2. **Anti-AI Slop (Strict Bans):**
+   - **Zero filler openers/closers:** Never start with *"Trong bối cảnh hiện nay..."*, *"Không thể phủ nhận..."*, *"Với sự phát triển vượt bậc..."*, or end paragraphs with *"Tóm lại..."*, *"Qua đó có thể thấy..."*.
+   - **Zero empty adjectives:** Replace vague praise (*"vô cùng hiệu quả"*, *"tối ưu vượt trội"*, *"đóng vai trò then chốt"*) with concrete mechanisms, formulas, or measured numbers.
+   - **Clean punctuation:** Never use em-dashes (`—`) inside prose sentences. Do not bold random phrases mid-paragraph.
+3. **Concise Structure & Prose Discipline:**
+   - **BLUF (Bottom Line Up Front):** State the core conclusion, design choice, or physical principle in the **first sentence** of every paragraph; follow with 2–4 supporting sentences.
+   - **Prose over bullets:** Write cohesive paragraphs (3–5 sentences) for explanations and analysis. Use bullet lists or Markdown tables ONLY for pinouts, hardware specs, step-by-step procedures, and experimental comparisons.
+   - **Cut redundancy:** Remove every word that adds no technical meaning. Do not repeat the same concept across consecutive paragraphs.
+4. **Grounded Metrics & Zero Hallucination:**
+   - Cite ONLY real numbers from `docs/DEV_CODING_PLAN.md`, `STATE.md`, `tests/results/`, or `data/raw/*.csv`. Never invent experimental metrics, sensor readings, or bibliographic citations.
+   - If a measurement is missing, insert `[TODO: INSERT MEASURED DATA]` and stop.

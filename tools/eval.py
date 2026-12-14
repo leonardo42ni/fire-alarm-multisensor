@@ -41,6 +41,8 @@ def parse_args():
     p.add_argument("--flame-inverted", action="store_true")
     p.add_argument("--compare-rule5", action="store_true",
                    help="Compare Fuzzy_v1 default vs Fuzzy_v2_R5NL (--rule5-nl)")
+    p.add_argument("--compare-tree", action="store_true",
+                   help="Compare Fuzzy vs Lightweight Random Forest (--engine tree)")
     p.add_argument("--split", choices=["loor", "holdout"], default="loor",
                    help="Run-level split: Leave-One-Run-Out (loor) or 60/40 stratified (holdout)")
     p.add_argument("--out-csv", type=Path, default=None,
@@ -48,7 +50,7 @@ def parse_args():
     return p.parse_args()
 
 
-def replay_csv(replay_bin, csv_path, args, rule5_nl=False):
+def replay_csv(replay_bin, csv_path, args, rule5_nl=False, engine="fuzzy"):
     with tempfile.NamedTemporaryFile(suffix=".csv", delete=False) as tmp:
         tmp_path = Path(tmp.name)
     try:
@@ -59,6 +61,7 @@ def replay_csv(replay_bin, csv_path, args, rule5_nl=False):
             "--base-init-ms", str(args.base_init_ms),
             "--ols-min-span-ms", str(args.ols_min_span_ms),
             "--ols-min-samples", str(args.ols_min_samples),
+            "--engine", engine,
         ]
         if rule5_nl:
             cmd.append("--rule5-nl")
@@ -91,7 +94,7 @@ def replay_csv(replay_bin, csv_path, args, rule5_nl=False):
         tmp_path.unlink(missing_ok=True)
 
 
-def load_runs(replay_bin, input_path, args, rule5_nl=False):
+def load_runs(replay_bin, input_path, args, rule5_nl=False, engine="fuzzy"):
     if input_path.is_dir():
         files = sorted(p for p in input_path.glob("*.csv") if p.stat().st_size > 0)
     elif input_path.is_file():
@@ -104,7 +107,7 @@ def load_runs(replay_bin, input_path, args, rule5_nl=False):
 
     runs = {}
     for fp in files:
-        rows = replay_csv(replay_bin, fp, args, rule5_nl=rule5_nl)
+        rows = replay_csv(replay_bin, fp, args, rule5_nl=rule5_nl, engine=engine)
         for row in rows:
             rid = row["run_id"]
             if rid == "run0" and fp.is_file() and input_path.is_dir():
@@ -210,7 +213,7 @@ def stratified_holdout_split(run_ids_by_cls):
     return train_ids, val_ids
 
 
-def evaluate_models(runs_v1, runs_v2, args):
+def evaluate_models(runs_v1, runs_v2, runs_tree, runs_hybrid, args):
     run_ids = list(runs_v1.keys())
     run_cls_map = {rid: classify_run(runs_v1[rid]) for rid in run_ids}
     ignite_map = {rid: find_ignite_ms(runs_v1[rid], run_cls_map[rid]) for rid in run_ids}
@@ -227,6 +230,10 @@ def evaluate_models(runs_v1, runs_v2, args):
     model_names = ["Fuzzy_v1"]
     if runs_v2 is not None:
         model_names.append("Fuzzy_v2_R5NL")
+    if runs_tree is not None:
+        model_names.append("RF_Tree")
+    if runs_hybrid is not None:
+        model_names.append("Hybrid")
     model_names.extend(["B1_MQ2", "B2_Temp", "B3_OR"])
 
     results = {m: [] for m in model_names}
@@ -256,6 +263,14 @@ def evaluate_models(runs_v1, runs_v2, args):
         if runs_v2 is not None:
             detectors["Fuzzy_v2_R5NL"] = (
                 runs_v2[rid], lambda r: r["pred_state"] in FIRE_STATES
+            )
+        if runs_tree is not None:
+            detectors["RF_Tree"] = (
+                runs_tree[rid], lambda r: r["pred_state"] in FIRE_STATES
+            )
+        if runs_hybrid is not None:
+            detectors["Hybrid"] = (
+                runs_hybrid[rid], lambda r: r["pred_state"] in FIRE_STATES
             )
 
         rec = {"run_id": rid, "class": cls, "t_ign_s": (t_ign / 1000.0) if t_ign is not None else -1.0}
@@ -339,9 +354,15 @@ def main():
         print(f"[ERROR] fusion_replay binary not found: {replay_bin}", file=sys.stderr)
         return 2
 
+    if args.compare_tree and args.split != "holdout":
+        print("[WARN] --compare-tree with --split loor evaluates RF_Tree on runs used during training; use --split holdout to prevent leakage.",
+              file=sys.stderr)
+
     runs_v1 = load_runs(replay_bin, args.input, args, rule5_nl=False)
     runs_v2 = load_runs(replay_bin, args.input, args, rule5_nl=True) if args.compare_rule5 else None
-    model_names, results, per_run = evaluate_models(runs_v1, runs_v2, args)
+    runs_tree = load_runs(replay_bin, args.input, args, engine="tree") if args.compare_tree else None
+    runs_hybrid = load_runs(replay_bin, args.input, args, engine="hybrid") if args.compare_tree else None
+    model_names, results, per_run = evaluate_models(runs_v1, runs_v2, runs_tree, runs_hybrid, args)
 
     print(f"[eval] input={args.input} runs={len(runs_v1)} eval_runs={len(per_run)} "
           f"split={args.split} base_init_ms={args.base_init_ms} ols_min_span_ms={args.ols_min_span_ms}")

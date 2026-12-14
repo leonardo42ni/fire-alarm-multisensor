@@ -9,8 +9,9 @@
 
 static void *engine_ctx(const fusion_t *f)
 {
-    /* Forward caller's fusion_params_t when using INFER_FUZZY with default NULL ctx. */
-    if (f->eng == &INFER_FUZZY && f->eng->ctx == NULL) {
+    /* Forward caller's fusion_params_t when using INFER_FUZZY/INFER_HYBRID with default NULL ctx. */
+    if ((f->eng == &INFER_FUZZY || f->eng == &INFER_HYBRID) &&
+        f->eng->ctx == NULL) {
         return (void *)&f->params;
     }
     return f->eng->ctx;
@@ -91,3 +92,63 @@ fstate_t fusion_state(const fusion_t *f)
 {
     return (f != NULL) ? f->decide.state : ST_NORMAL;
 }
+
+static void hybrid_engine_reset(void *ctx)
+{
+    if (INFER_FUZZY.reset != NULL) {
+        INFER_FUZZY.reset(ctx);
+    }
+    if (INFER_TREE.reset != NULL) {
+        INFER_TREE.reset(NULL);
+    }
+}
+
+static float clamp_risk(float r)
+{
+    if (!isfinite(r) || r < FUSION_OUT_SAFE) {
+        return FUSION_OUT_SAFE;
+    }
+    return (r > FUSION_HYBRID_RISK_MAX) ? FUSION_HYBRID_RISK_MAX : r;
+}
+
+static float hybrid_engine_infer(void *ctx, const feat_t *f, infer_out_t *out)
+{
+    infer_out_t out_fuzz = { FUSION_ZERO_F, 0u };
+    infer_out_t out_tree = { FUSION_ZERO_F, 0u };
+    float r_fuzz;
+    float r_tree;
+    float risk;
+    uint32_t fired;
+
+    if (out != NULL) {
+        out->risk = FUSION_ZERO_F;
+        out->fired = 0u;
+    }
+    if (f == NULL) {
+        return FUSION_ZERO_F;
+    }
+
+    r_fuzz = (INFER_FUZZY.infer != NULL)
+                 ? clamp_risk(INFER_FUZZY.infer(ctx, f, &out_fuzz))
+                 : FUSION_ZERO_F;
+    r_tree = (INFER_TREE.infer != NULL)
+                 ? clamp_risk(INFER_TREE.infer(NULL, f, &out_tree))
+                 : FUSION_ZERO_F;
+    risk = clamp_risk(FUSION_HYBRID_TREE_WEIGHT * r_tree +
+                      (1.0f - FUSION_HYBRID_TREE_WEIGHT) * r_fuzz);
+    fired = (out_fuzz.fired & FUSION_HYBRID_FUZZ_MASK) |
+            ((out_tree.fired & FUSION_HYBRID_TREE_MASK) << FUSION_HYBRID_TREE_SHIFT);
+
+    if (out != NULL) {
+        out->risk = risk;
+        out->fired = fired;
+    }
+    return risk;
+}
+
+const infer_engine_t INFER_HYBRID = {
+    "hybrid",
+    hybrid_engine_reset,
+    hybrid_engine_infer,
+    NULL
+};

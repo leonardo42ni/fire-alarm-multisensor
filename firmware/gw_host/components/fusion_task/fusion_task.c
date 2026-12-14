@@ -159,12 +159,12 @@ esp_err_t fusion_task_start(uint32_t stack_size, UBaseType_t prio, uint32_t poll
     if (q == NULL) return ESP_ERR_INVALID_STATE;
 
     if (poll_ms > 0u) s_poll_ms = poll_ms;
-    fusion_init(&s_fusion, NULL, NULL);
+    fusion_init(&s_fusion, NULL, &INFER_HYBRID);
 
     if (xTaskCreate(fusion_worker, "fusion_task", stack_size, q, prio, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
     s_started = true;
-    ESP_LOGI(TAG, "BU|FUSION|START");
+    ESP_LOGI(TAG, "BU|FUSION|START|engine=%s", INFER_HYBRID.name);
     return ESP_OK;
 }

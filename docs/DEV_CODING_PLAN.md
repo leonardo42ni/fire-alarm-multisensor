@@ -1,17 +1,17 @@
 # DEV_CODING_PLAN.md — Firmware & Software Implementation Plan (v2.0 Final — Thesis MVP)
 
-**System:** Wireless Multi-Sensor Early Fire Detection System using **Fuzzy Logic Data Fusion** (upgradable to ML/AI).  
+**System:** Wireless Multi-Sensor Early Fire Detection System using **Dual-Engine Edge Data Fusion (Sugeno Fuzzy Logic & Lightweight Random Forest / Tree-based TinyML)**.  
 **Pipeline:** Node (ESP32-H2) → Zigbee 3.0 → Gateway (ESP32-H2 Coordinator + ESP32 WROOM-32 Host) → Edge Data Fusion (`lib_fusion`) → Local Alarm + MQTT/TLS (EMQX Cloud) → **Render Web Service (Node.js 20 + Express + WS) + Aiven PostgreSQL** → Web Dashboard.
 
-| **Toolchain** | ESP-IDF v5.5.5 (`esp32h2`, `esp32`), `esp-zigbee-lib` 1.6.8, CMake/CTest (PC Host), Python 3.10+, Node.js 18+ / 20 LTS (`express`, `ws`, `mqtt`, `pg`, `bcryptjs`) |
+| **Toolchain** | ESP-IDF v5.5.5 (`esp32h2`, `esp32`), `esp-zigbee-lib` 1.6.8, CMake/CTest (PC Host), Python 3.10+ (`scikit-learn` for `S2-4`), Node.js 18+ / 20 LTS (`express`, `ws`, `mqtt`, `pg`, `bcryptjs`) |
 
 | Field | Specification |
 |---|---|
 | **Version** | `2.0 Final` (Supersedes v0.1; Single Source of Truth) |
 | **Remaining Timeline** | 3–4 Weeks |
-| **Scope Level** | **Moderate Reduction (Thesis MVP):** Happy-Path reliability + Deep focus on `lib_fusion` & experimental validation |
-| **Primary Algorithm** | Zero-Order **Sugeno Fuzzy Logic** (decoupled 3-layer architecture ready for Decision Tree / ML drop-in) |
-| **Toolchain** | ESP-IDF v5.5.5 (`esp32h2`, `esp32`), `esp-zigbee-lib` 1.6.8, CMake/CTest (PC Host), Python 3.10+, Node.js 18+ / 20 LTS (`express`, `ws`, `mqtt`, `pg`, `bcryptjs`) |
+| **Scope Level** | **Moderate Reduction (Thesis MVP):** Happy-Path reliability + Deep focus on `lib_fusion` (Fuzzy Logic + Edge AI) & experimental validation |
+| **Primary Algorithm** | **Dual-Engine Layer 2** in decoupled 3-layer `lib_fusion`: Zero-Order **Sugeno Fuzzy Logic** (`INFER_FUZZY`) & **Lightweight Random Forest / Tree-based TinyML** (`INFER_TREE`, static C99 codegen) |
+| **Toolchain** | ESP-IDF v5.5.5 (`esp32h2`, `esp32`), `esp-zigbee-lib` 1.6.8, CMake/CTest (PC Host), Python 3.10+ (`scikit-learn` for `S2-4`), Node.js 18+ / 20 LTS (`express`, `ws`, `mqtt`, `pg`, `bcryptjs`) |
 | **Executor** | Human Engineer + AI Coding Agent (DeepSeek on OpenCode) |
 | **Preserved from v0.1** | `firmware/common/proto_ndjson*` (frozen contract), Zigbee Endpoints `EP10–EP15`, Phase 0 G0 results |
 
@@ -146,8 +146,8 @@ fire-alarm-multisensor/
 │  │  ├─ fusion_params.h               # Tunable normalization bounds, MF breakpoints, rules, thresholds
 │  │  ├─ fusion_features.h / .c        # Layer 1: Med3, MA, OLS dT/dt, adaptive baseline, normalization
 │  │  ├─ fusion_infer.h                # Layer 2: Pluggable inference engine interface (infer_engine_t)
-│  │  ├─ infer_fuzzy.c                 # Engine 1: Zero-order Sugeno Fuzzy Logic (15 rules)
-│  │  ├─ infer_tree.c                  # (Optional S2-4) Engine 2: Auto-generated Decision Tree if/else
+│  │  ├─ infer_fuzzy.c                 # Engine 1 (S2-2): Zero-order Sugeno Fuzzy Logic (15 rules)
+│  │  ├─ infer_tree.c                  # Engine 2 (S2-4): Lightweight Random Forest (Tree-based TinyML, static C99 node table)
 │  │  ├─ fusion_decide.h / .c          # Layer 3: Hysteresis, N_UP/N_DOWN, FIRE latch, 65 C safety net
 │  │  └─ CMakeLists.txt
 │  ├─ node_h2/                         # Target: esp32h2 (Continuous 5V Adapter)
@@ -179,14 +179,14 @@ fire-alarm-multisensor/
 │     └─ app.js                        # Fetch API + WS client (ZERO MQTT credentials in browser)
 ├─ tests/
 │  ├─ host/                            # CMakeLists.txt, test_util.h, test_proto*.c (DONE)
-│  │                                   # + test_features.c, test_fuzzy.c, test_decide.c, fusion_replay.c
+│  │                                   # + test_features.c, test_fuzzy.c, test_tree.c, test_decide.c, fusion_replay.c
 │  └─ results/                         # HIL logs (S1-1_*.log, etc.)
 ├─ data/raw/                           # Experiment CSV recordings (.gitkeep)
 └─ tools/
    ├─ build_all.ps1                    # Automated 3-firmware ESP-IDF build
    ├─ log_csv.py                       # S1-4: Interactive Serial CSV logger with labeling hotkeys
-   ├─ eval.py                          # S2-3: Fuzzy vs. 3 single-sensor baselines evaluator
-   └─ train_tree.py                    # (Optional S2-4) scikit-learn Decision Tree -> infer_tree.c
+   ├─ eval.py                          # S2-3/S2-4: Fuzzy vs. Random Forest vs. 3 single-sensor baselines evaluator
+   └─ train_tree.py                    # S2-4: scikit-learn Lightweight Random Forest -> infer_tree.c (60/40 holdout)
 ```
 
 ---
@@ -263,9 +263,17 @@ Each task targets **one MCU or one isolated logic layer** so AI sessions remain 
   * Tune and freeze `fusion_params.h` using **run-level** train/validation split (never sample-level split).
 * **DoD:** Quantitative comparison table (Fuzzy vs. `B1`, `B2`, `B3`) generated; `fusion_params.h` frozen with source CSV filenames recorded in comments.
 
-#### **`(Optional) S2-4` — Pluggable ML Engine (`infer_tree.c`)**
-* **Scope:** Write `tools/train_tree.py` (scikit-learn shallow Decision Tree trained on `data/raw/*.csv`) exporting static C `if/else` code into `firmware/lib_fusion/infer_tree.c` implementing `extern const infer_engine_t INFER_TREE;` returning `risk = P(fire) * 100.0f`.
-* **DoD:** Drop-in swap via `fusion_init(..., &INFER_TREE)` requires zero changes outside `lib_fusion`; `tools/eval.py` compares Fuzzy vs. Decision Tree on held-out runs.
+#### **`S2-4` — Tree-based TinyML Engine: Lightweight Random Forest (`infer_tree.c`)**
+* **Two-Phase Execution:**
+  * **Phase A (`M8a–M8d`, Pipeline & Smoke-Test — runs ahead of `M7b`):** Build and verify the full C99 engine, `train_tree.py` exporter, host tests, `fusion_replay`/`eval.py` comparison, and `gw_host` compile-time switch using the sample dataset `articles/dataset_fire_smoldering_and_nuisance_replay.csv`. Keep `#define FUSION_ENGINE_TREE 0` by default and tag generated weights in `infer_tree.c` as sample smoke-test weights until real data arrives.
+  * **Phase B (`M8e`, Real-Data Freeze — after `M7b`):** Once $\ge 20$ real sensor runs exist in `data/raw/*.csv` and `fusion_params.h` is frozen, re-run `tools/train_tree.py --input data/raw/` to replace the sample node table with real-sensor weights, then re-verify `ctest`, `eval.py --split holdout --compare-tree`, `.\tools\build_all.ps1`, and HIL.
+* **Scope:**
+  * `tools/train_tree.py`: Run `fusion_replay` (with frozen `fusion_params.h`) to extract the exact 6 normalized Layer-1 features `{n_T, n_R, n_S, n_G, n_F, n_H}` and `warmup`/`insufficient` flags; apply the exact run-level `60/40` `stratified_holdout_split()` used by `tools/eval.py` (train strictly on the 60% train runs to prevent data leakage); exclude `warmup`/`insufficient` rows and label `y = 1` strictly over `[event=ignite .. event=end]` in fire (`f`) runs (`y = 0` otherwise); train a **Lightweight Random Forest** (`RandomForestClassifier`, `5–7` shallow trees, `max_depth = 3..4`, `min_samples_leaf >= 3`, `class_weight="balanced"`, `random_state=42`); print Feature Importance; export a pure-C99 static node table (`const rf_node_t`) + traversal loop into `firmware/lib_fusion/infer_tree.c` (no external runtime or codegen library such as TFLite Micro / `emlearn`).
+  * `firmware/lib_fusion/infer_tree.c` & `fusion_infer.h`: Implement `extern const infer_engine_t INFER_TREE;` reusing `fuzzy_build_inputs()` (invalid channels zero-filled `0.0f` so `INFER_TREE` stays 100% independent of `INFER_FUZZY`; severe faults are guarded by Layer 1 `insufficient` and Layer 3 $T \ge 65^\circ\text{C} \times 2$), returning `risk = mean(P_t(fire)) * 100.0f` clamped to `[0, 100]` and `out->fired` bitmask of trees voting fire (`P_t >= 0.5`).
+  * `tests/host/test_tree.c`, `fusion_replay.c` (`--engine fuzzy|tree|hybrid`), and `tools/eval.py` (`--compare-tree`, stdlib-only): Verify Python-vs-C parity and evaluate `Fuzzy` vs. `RF_Tree` vs. `Hybrid` vs. `B1/B2/B3` on the exact 40% held-out runs.
+  * `INFER_HYBRID` (Unconditional Parallel Blend in `fusion.c`): Always runs `INFER_FUZZY` and `INFER_TREE` in parallel (`0.5 * RF + 0.5 * Fuzzy`) and packs `out->fired` (`Fuzzy [15:0] | Tree [23:16]`).
+  * `gw_host` default wiring: `fusion_task_start()` passes `&INFER_HYBRID` directly to `fusion_init()` and logs `BU|FUSION|START|engine=hybrid` (zero changes to frozen `proto_ndjson.h` or §6.3 MQTT/Web Dashboard contracts).
+* **DoD:** Drop-in swap via `fusion_init(..., &INFER_TREE | &INFER_HYBRID)` passes `ctest` (`100%`); `tools/eval.py --input data/raw/ --split holdout --compare-tree` generates full `Fuzzy` vs. `RF_Tree` vs. `Hybrid` vs. `B1/B2/B3` table on 40% held-out runs; `.\tools\build_all.ps1` PASS (`< 3 KB` Flash delta, `0 B` Heap, `0` warnings); HIL check on `gw_host` verifies `BU|FUSION|START|engine=hybrid`.
 
 ---
 
@@ -294,10 +302,10 @@ Each task targets **one MCU or one isolated logic layer** so AI sessions remain 
 * **DoD:** Demo user logs in; live telemetry updates in browser via session-authenticated WS (unauthenticated WS `upgrade` rejected `401`); `WARNING`/`FIRE` alarm persists to `alarm_logs` in Aiven PostgreSQL and displays banner; Remote Mute delivers `{"cmd":"mute"}` to `gw_host`; disconnecting internet keeps local `gw_host` safe.
 
 ###### **S3-3 — Held-Out Final Experiments, Demo Video & Thesis Report**
-* **Scope:** Run complete end-to-end tests on **unseen validation runs** (not used during S2-3 tuning), measure Node $\rightarrow$ Web Dashboard latency, film demo video, compile final metrics (G0 network stats + §7.3 fusion tables + Cloud supervision/limitations section including non-EN 54 & Render Free cold start), and tag `v2.1.0`.
+* **Scope:** Run complete end-to-end tests on **unseen validation runs** (not used during `S2-3` tuning or `S2-4` Random Forest training), measure Node $\rightarrow$ Web Dashboard latency, film demo video, compile final metrics (G0 network stats + §7.3 Fuzzy vs. Random Forest vs. Baseline fusion tables + Cloud supervision/limitations section including non-EN 54 & Render Free cold start), and tag `v2.1.0`.
 * **DoD:** Final comparison tables, confusion matrix, demo video, and `v2.1.0` Git tag complete.
 
-**Suggested 4-Week Schedule:** Week 1: `S1-1`, `S1-2`, `S2-1` $\cdot$ Week 2: `S1-3`, `S1-4`, `S2-2`, start CSV collection $\cdot$ Week 3: `S2-3`, `S3-1`, `S3-2` $\cdot$ Week 4: `S3-3`, optional `S2-4`, buffer. *(If Stage 1 slips, reduce run count in `S2-3` slightly — never cut the quantitative evaluation.)*
+**Suggested 4-Week Schedule:** Week 1: `S1-1`, `S1-2`, `S2-1` $\cdot$ Week 2: `S1-3`, `S1-4`, `S2-2`, start CSV collection $\cdot$ Week 3: `S2-3`, `S3-1`, `S3-2` $\cdot$ Week 4: `S2-4` (Core Edge AI), `S3-3`, buffer. *(If Stage 1 slips, reduce run count in `S2-3` slightly — never cut the quantitative Fuzzy vs. Random Forest vs. Baseline evaluation.)*
 
 ---
 
@@ -307,12 +315,12 @@ Each task targets **one MCU or one isolated logic layer** so AI sessions remain 
 
 ```text
 rpt_t ──► [1. FEATURES] ──► feat_t ──► [2. INFER ENGINE] ──► risk [0..100] ──► [3. DECIDE] ──► fstate_t
-          (Med3, MA, OLS,              (INFER_FUZZY default;                   (Hysteresis,
-           adaptive base,               swappable with                          N_UP/N_DOWN,
-           [0,1] scaling)               INFER_TREE / TinyML)                    Latch, 65 C guard)
+          (Med3, MA, OLS,              (Dual Core Engines:                     (Hysteresis,
+           adaptive base,               INFER_FUZZY (Sugeno) &                  N_UP/N_DOWN,
+           [0,1] scaling)               INFER_TREE (Lightweight RF))            Latch, 65 C guard)
 ```
 
-Only Layer 2 changes when upgrading from Fuzzy Logic to Machine Learning. Public facade (`firmware/lib_fusion/fusion.h`):
+Only Layer 2 swaps between Sugeno Fuzzy Logic (`INFER_FUZZY`) and Lightweight Random Forest (`INFER_TREE`). Public facade (`firmware/lib_fusion/fusion.h`):
 
 ```c
 typedef enum { ST_NORMAL = 0, ST_CAUTION, ST_WARNING, ST_FIRE } fstate_t;
@@ -362,12 +370,12 @@ typedef struct {
 * **Warmup & Missing Channels:** If `NODE_FLAG_MQ2_WARM` or `NODE_FLAG_GAS_BAD` is set, or baseline is uninitialized  set `warmup = true`, clear corresponding `valid` bits, hold `ST_NORMAL`. If `F_T_D` is invalid OR all three (`F_SMOKE`, `F_ECO2_D`, `F_TVOC_D`) are invalid  `insufficient = true` and hold current state.
 * **Derived Gas Linguistic Input:** $G = \max(n[\text{ECO2\_D}],\ n[\text{TVOC\_D}])$ (since CCS811 estimates $\text{eCO}_2$ directly from VOCs; document this correlation in thesis).
 
-### 5.3 Layer 2 — Pluggable Inference Engine (`fusion_infer.h`, `infer_fuzzy.c`)
+### 5.3 Layer 2 — Pluggable Inference Engines (`fusion_infer.h`, `infer_fuzzy.c`, `infer_tree.c`)
 
 ```c
 typedef struct {
     float    risk;  /* 0.0 .. 100.0 */
-    uint32_t fired; /* Bitmask of rules with firing strength > 0 */
+    uint32_t fired; /* Bitmask of rules (Fuzzy) or trees voting fire (Random Forest) */
 } infer_out_t;
 
 typedef struct infer_engine {
@@ -377,8 +385,9 @@ typedef struct infer_engine {
     void  *ctx;
 } infer_engine_t;
 
-extern const infer_engine_t INFER_FUZZY;
-/* extern const infer_engine_t INFER_TREE;  -- Optional S2-4 ML engine */
+extern const infer_engine_t INFER_FUZZY;  /* S2-2: Zero-order Sugeno Fuzzy Logic */
+extern const infer_engine_t INFER_TREE;   /* S2-4: Lightweight Random Forest (Tree-based TinyML) */
+extern const infer_engine_t INFER_HYBRID; /* S2-4: Unconditional Fuzzy + Random Forest parallel blend */
 ```
 
 **Zero-Order Sugeno Fuzzy Logic Specification (`infer_fuzzy.c`):**
@@ -419,6 +428,12 @@ extern const infer_engine_t INFER_FUZZY;
 | **VD A** (Smoldering) | $(0.3,\ 0,\ 0.7,\ 0.7,\ 0,\ 0)$ | `#3` $(0.5 \rightarrow 90)$, `#4` $(0.5 \rightarrow 90)$, `#5` $(0.5 \rightarrow 60)$ | $(45 + 45 + 30) / 1.5 =$ **`80.0`** |
 | **VD B** (Steam) | $(0.5,\ 0.9,\ 0,\ 0,\ 0,\ 0.9)$ | `#11` $(1.0 \rightarrow 0)$ only | **`0.0`** |
 | **VD C** (Hairdryer) | $(0.8,\ 0.9,\ 0,\ 0,\ 0,\ 0)$ | `#2b` $(1.0 \rightarrow 30)$, `#7` $(1.0 \rightarrow 30)$ | $(30 + 30) / 2.0 =$ **`30.0`** |
+
+**Lightweight Random Forest / Tree-based TinyML Specification (`infer_tree.c`, `S2-4`):**
+* **Normalized Inputs ($\in [0, 1]$):** Identical 6-feature vector $\{T, R, S, G, F, H\}$ built via `fuzzy_build_inputs()` for fair apples-to-apples comparison with `INFER_FUZZY`. Any locally invalid channel (`valid` bit $= 0$) is zero-filled (`0.0f`); severe faults remain protected by Layer 1 (`insufficient`) and Layer 3 ($T \ge 65^\circ\text{C} \times 2$).
+* **Model & Static C99 Representation:** Depth-constrained `RandomForestClassifier` (`5–7` trees, `max_depth = 3..4`, `min_samples_leaf >= 3`) compiled into a read-only `const rf_node_t` array (`feat`, `left`, `right`, `val`) + bounded C99 traversal loop (`< 3 KB` Flash, `0 B` Heap, `< 128 B` Stack — avoiding heavy C++ runtimes like TFLite Micro while remaining 100% PC/ESP32 bit-exact).
+* **Output Contract:** $\text{risk} = \frac{100}{N_{\text{trees}}} \sum_{t=0}^{N_{\text{trees}}-1} P_t(\text{fire})$ clamped to $[0, 100]$; `out->fired` sets bit `(1u << t)` for each tree voting fire ($P_t \ge 0.5$).
+* **Hybrid Engine (`INFER_HYBRID` on `gw_host`):** Unconditionally runs `INFER_FUZZY` and `INFER_TREE` in parallel (`0.5 * RF + 0.5 * Fuzzy`; bitmask packs Fuzzy `[15:0]` + Tree `[23:16]`), wired directly as the default engine in `gw_host/components/fusion_task/fusion_task.c`.
 
 ### 5.4 Layer 3 — Decision Supervisor (`fusion_decide.h/.c`, Engine-Agnostic)
 * **Escalation Thresholds:** `CAUTION` $\ge 25$, `WARNING` $\ge 50$, `FIRE` $\ge 75$.
@@ -491,7 +506,7 @@ CSV,t_ms,node,seq,temp,hum,eco2,tvoc,mq2_mv,flame_mv,flags,rssi,lqi,n_T,n_R,n_S,
 ## 7. Thesis Experimental & Evaluation Protocol
 
 ### 7.1 Research Question & Definitions
-* **Question:** Does multi-sensor Sugeno Fuzzy Logic (combining $T, dT/dt, \text{RH}, \text{eCO}_2/\text{TVOC}, \text{MQ-2}, \text{Flame}$) detect early fires **faster** and with **fewer false alarms** than fixed single-sensor thresholds?
+* **Question:** Does multi-sensor Edge Data Fusion — comparing knowledge-driven **Sugeno Fuzzy Logic** (`INFER_FUZZY`) and data-driven **Lightweight Random Forest / Tree-based TinyML** (`INFER_TREE`) over $\{T, dT/dt, \text{RH}, \text{eCO}_2/\text{TVOC}, \text{MQ-2}, \text{Flame}\}$ — detect early fires **faster** and with **fewer false alarms** than fixed single-sensor thresholds, and what are the accuracy/generalization/footprint trade-offs between the two Edge AI paradigms on ESP32?
 * **Detection Time:** $t_{\text{detect}} = t(\text{state} \ge \text{WARNING}) - t_{\text{ignite}}$ (marked by hotkey `i`). Do not claim "prediction before ignition" — measure strictly from ignition.
 * **False Alarm Definition:** Any run reaching `state >= WARNING` during a nuisance (`u`) or ambient (`n`) session.
 
@@ -511,7 +526,7 @@ Conduct in a ventilated area with fireproof tray, water/extinguisher, minimal fu
 ### 7.3 Evaluation Metrics & Fair Baselines (`tools/eval.py`)
 * **Targets:** Detection Rate (Recall) $\ge 80\%$; False Alarms $= 0$ (or $\le 1$ per $2\text{ h}$ ambient); Median $t_{\text{detect}} \le$ best baseline at equal false-alarm constraint; per-scenario Confusion Matrix.
 * **Offline Baselines (evaluated on identical CSVs):** `B1` MQ-2 single threshold; `B2` Temperature single threshold; `B3` Logical OR of single thresholds. Select baseline thresholds for zero false alarms on the tuning split for fair comparison.
-* **Data Splitting:** Split train vs. validation **strictly by whole run (`run_id`)** (or Leave-One-Run-Out) to prevent temporal leakage. If Fuzzy underperforms a baseline on any scenario, report honestly with root-cause analysis.
+* **Data Splitting (Zero Leakage):** Split train vs. validation **strictly by whole run (`run_id`)** to prevent temporal leakage. For `S2-4`, `tools/train_tree.py` trains `INFER_TREE` strictly on the **60% training split** (`stratified_holdout_split()`), and `tools/eval.py --split holdout --compare-tree` evaluates the compiled C engines (`INFER_FUZZY` vs. `INFER_TREE`) alongside `B1/B2/B3` on the remaining **40% held-out runs** (plus completely unseen `S3-3` final runs). If Fuzzy or Random Forest underperforms a baseline on any scenario, report honestly with root-cause analysis.
 
 ---
 

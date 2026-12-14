@@ -53,6 +53,7 @@ host_test_common(proto_ndjson)
 add_library(fire_fusion STATIC
     "${CMAKE_CURRENT_SOURCE_DIR}/../../firmware/lib_fusion/fusion_features.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../firmware/lib_fusion/infer_fuzzy.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../firmware/lib_fusion/infer_tree.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../firmware/lib_fusion/fusion_decide.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../firmware/lib_fusion/fusion.c"
 )
@@ -74,6 +75,11 @@ add_executable(test_fuzzy test_fuzzy.c)
 target_link_libraries(test_fuzzy PRIVATE fire_fusion)
 host_test_common(test_fuzzy)
 add_test(NAME Fusion_fuzzy COMMAND test_fuzzy)
+
+add_executable(test_tree test_tree.c)
+target_link_libraries(test_tree PRIVATE fire_fusion)
+host_test_common(test_tree)
+add_test(NAME Fusion_tree COMMAND test_tree)
 
 add_executable(test_decide test_decide.c)
 target_link_libraries(test_decide PRIVATE fire_fusion)

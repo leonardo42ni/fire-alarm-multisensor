@@ -48,6 +48,12 @@ float fuzzy_infer(const fusion_params_t *p, const feat_t *f, infer_out_t *out);
 /* Default pluggable Layer 2 fuzzy engine (DEV_CODING_PLAN.md §5.3). */
 extern const infer_engine_t INFER_FUZZY;
 
+/* Pluggable Layer 2 Lightweight Random Forest engine (S2-4). */
+extern const infer_engine_t INFER_TREE;
+
+/* Pluggable Layer 2 Hybrid engine (Fuzzy + Random Forest). */
+extern const infer_engine_t INFER_HYBRID;
+
 #ifdef __cplusplus
 }
 #endif
