@@ -1,16 +1,22 @@
 #include "fusion.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define REPLAY_LINE_CAP  1024u
-#define REPLAY_MAX_COLS  32u
-#define REPLAY_RUNID_CAP 64u
-#define REPLAY_RULE5_IDX 7u
+#define REPLAY_LINE_CAP    1024u
+#define REPLAY_MAX_COLS    32u
+#define REPLAY_RUNID_CAP   64u
+#define REPLAY_FMT_CAP     24u
+#define REPLAY_RULE5_IDX   7u
+#define REPLAY_TEMP_MIN_C  (-40.0f)
+#define REPLAY_TEMP_MAX_C  125.0f
+#define REPLAY_HUM_MIN_PCT 0.0f
+#define REPLAY_HUM_MAX_PCT 100.0f
 
 typedef struct {
     int t_ms;
@@ -135,6 +141,44 @@ static const char *col_str(char *const cols[], size_t ncols, int idx)
         return "";
     }
     return cols[idx];
+}
+
+static float parse_opt_float(const char *s)
+{
+    char *end = NULL;
+    float v;
+
+    if (s == NULL) {
+        return (float)NAN;
+    }
+    while (*s != '\0' && isspace((unsigned char)*s)) {
+        s++;
+    }
+    if (*s == '\0') {
+        return (float)NAN;
+    }
+    v = strtof(s, &end);
+    if (end == s || !isfinite(v)) {
+        return (float)NAN;
+    }
+    return v;
+}
+
+static float filter_phys_range(float v, float lo, float hi)
+{
+    if (!isfinite(v) || v < lo || v > hi) {
+        return (float)NAN;
+    }
+    return v;
+}
+
+static void fmt_opt_float(char *dst, size_t cap, float v, const char *fmt)
+{
+    if (!isfinite(v)) {
+        dst[0] = '\0';
+        return;
+    }
+    (void)snprintf(dst, cap, fmt, (double)v);
 }
 
 static bool ci_contains(const char *hay, const char *needle)
@@ -341,12 +385,16 @@ int main(int argc, char **argv)
         }
 
         in.t_ms = (uint32_t)strtoul(col_str(cols, ncols, cmap.t_ms), NULL, 10);
-        in.temp = strtof(col_str(cols, ncols, cmap.temp), NULL);
-        in.hum = strtof(col_str(cols, ncols, cmap.hum), NULL);
-        in.eco2 = strtof(col_str(cols, ncols, cmap.eco2), NULL);
-        in.tvoc = strtof(col_str(cols, ncols, cmap.tvoc), NULL);
-        in.mq2_mv = strtof(col_str(cols, ncols, cmap.mq2_mv), NULL);
-        in.flame_mv = strtof(col_str(cols, ncols, cmap.flame_mv), NULL);
+        in.temp = filter_phys_range(
+            parse_opt_float(col_str(cols, ncols, cmap.temp)),
+            REPLAY_TEMP_MIN_C, REPLAY_TEMP_MAX_C);
+        in.hum = filter_phys_range(
+            parse_opt_float(col_str(cols, ncols, cmap.hum)),
+            REPLAY_HUM_MIN_PCT, REPLAY_HUM_MAX_PCT);
+        in.eco2 = parse_opt_float(col_str(cols, ncols, cmap.eco2));
+        in.tvoc = parse_opt_float(col_str(cols, ncols, cmap.tvoc));
+        in.mq2_mv = parse_opt_float(col_str(cols, ncols, cmap.mq2_mv));
+        in.flame_mv = parse_opt_float(col_str(cols, ncols, cmap.flame_mv));
         in.flags = (uint16_t)strtoul(col_str(cols, ncols, cmap.flags), NULL, 0);
 
         fusion_tick(&fus, in.t_ms);
@@ -358,19 +406,30 @@ int main(int argc, char **argv)
         event = col_str(cols, ncols, cmap.event);
         phase = col_str(cols, ncols, cmap.phase);
 
-        fprintf(fout,
-                "%s,%lu,%s,%s,%s,%.3f,%.3f,%.1f,%.1f,%.1f,%.1f,%u,"
-                "%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.2f,%s,%d,%d,0x%08x\n",
-                run_id, (unsigned long)in.t_ms, label, event, phase,
-                (double)in.temp, (double)in.hum, (double)in.eco2,
-                (double)in.tvoc, (double)in.mq2_mv, (double)in.flame_mv,
-                (unsigned)in.flags,
-                (double)fuzz_v[FUZZ_T], (double)fuzz_v[FUZZ_R],
-                (double)fuzz_v[FUZZ_S], (double)fuzz_v[FUZZ_G],
-                (double)fuzz_v[FUZZ_F], (double)fuzz_v[FUZZ_H],
-                (double)out.risk, state_name(out.state),
-                out.warmup ? 1 : 0, out.insufficient ? 1 : 0,
-                (unsigned)out.fired);
+        {
+            char s_t[REPLAY_FMT_CAP], s_h[REPLAY_FMT_CAP];
+            char s_e[REPLAY_FMT_CAP], s_v[REPLAY_FMT_CAP];
+            char s_m[REPLAY_FMT_CAP], s_f[REPLAY_FMT_CAP];
+
+            fmt_opt_float(s_t, sizeof(s_t), in.temp, "%.3f");
+            fmt_opt_float(s_h, sizeof(s_h), in.hum, "%.3f");
+            fmt_opt_float(s_e, sizeof(s_e), in.eco2, "%.1f");
+            fmt_opt_float(s_v, sizeof(s_v), in.tvoc, "%.1f");
+            fmt_opt_float(s_m, sizeof(s_m), in.mq2_mv, "%.1f");
+            fmt_opt_float(s_f, sizeof(s_f), in.flame_mv, "%.1f");
+            fprintf(fout,
+                    "%s,%lu,%s,%s,%s,%s,%s,%s,%s,%s,%s,%u,"
+                    "%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.2f,%s,%d,%d,0x%08x\n",
+                    run_id, (unsigned long)in.t_ms, label, event, phase,
+                    s_t, s_h, s_e, s_v, s_m, s_f,
+                    (unsigned)in.flags,
+                    (double)fuzz_v[FUZZ_T], (double)fuzz_v[FUZZ_R],
+                    (double)fuzz_v[FUZZ_S], (double)fuzz_v[FUZZ_G],
+                    (double)fuzz_v[FUZZ_F], (double)fuzz_v[FUZZ_H],
+                    (double)out.risk, state_name(out.state),
+                    out.warmup ? 1 : 0, out.insufficient ? 1 : 0,
+                    (unsigned)out.fired);
+        }
     }
 
     fclose(fin);

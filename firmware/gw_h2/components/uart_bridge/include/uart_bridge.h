@@ -13,6 +13,8 @@
 #define UART_BRIDGE_RX_GPIO 11
 #define UART_BRIDGE_RX_CHUNK 128
 #define UART_BRIDGE_MS_PER_S 1000u
+#define UART_BRIDGE_ZCL_TEMP_INVALID ((int16_t)0x8000)
+#define UART_BRIDGE_ZCL_HUM_INVALID ((uint16_t)0xFFFF)
 
 esp_err_t uart_bridge_start(void);
 

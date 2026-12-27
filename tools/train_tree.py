@@ -10,6 +10,7 @@ firmware/lib_fusion/infer_tree.c with static node tables.
 import argparse
 import csv
 from datetime import datetime, timezone
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -29,6 +30,11 @@ PRE_FIRE_PHASE_HINTS = ("baseline", "ambient")
 POST_FIRE_PHASE_HINTS = ("recovery", "rec", "extinguished", "cooling")
 INT_COLS = ("t_ms", "flags", "warmup", "insufficient")
 FLOAT_COLS = ("temp", "hum", "eco2", "tvoc", "mq2_mv", "flame_mv", *FEATURE_NAMES)
+
+
+def parse_opt_float(val):
+    s = val.strip()
+    return float(s) if s != "" else math.nan
 
 
 def find_default_replay_bin(repo_root):
@@ -81,7 +87,7 @@ def replay_csv(replay_bin, csv_path, args):
                 for col in INT_COLS:
                     row[col] = int(row[col])
                 for col in FLOAT_COLS:
-                    row[col] = float(row[col])
+                    row[col] = parse_opt_float(row[col])
                 rows.append(row)
         return rows
     finally:
@@ -105,7 +111,13 @@ def load_runs(replay_bin, input_path, args):
             if rid == "run0" and fp.is_file() and input_path.is_dir():
                 rid = fp.stem
             runs.setdefault(rid, []).append(row)
-    return runs
+    valid_runs = {}
+    for rid, rows in runs.items():
+        if any(r["warmup"] == 0 for r in rows):
+            valid_runs[rid] = rows
+        else:
+            print(f"[WARN] skip run '{rid}' (no post-warmup samples)", file=sys.stderr)
+    return valid_runs
 
 
 def classify_run(rows):

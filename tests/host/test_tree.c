@@ -130,8 +130,8 @@ static int test_tree_e2e_fusion_swap_and_hard_temp(void)
             .t_ms = t_ms,
             .temp = 36.0f,
             .hum = 55.0f,
-            .eco2 = 1100.0f,
-            .tvoc = 500.0f,
+            .eco2 = 9000.0f,
+            .tvoc = 15000.0f,
             .mq2_mv = 2200.0f,
             .flame_mv = 2800.0f,
             .flags = 0u
@@ -215,14 +215,16 @@ static int test_hybrid_e2e_fire_and_nuisance_rejection(void)
     TEST_ASSERT(!out.warmup, "warmup cleared after 120 s");
     TEST_ASSERT_EQUAL_INT(ST_NORMAL, out.state);
 
-    /* Aerosol nuisance (VOC spike alone): Hybrid must stay < ST_WARNING. */
+    /* Extreme CCS811-only OOD spike (n_G=1.0, others=0): 75/25 blend must cap < WARNING (47.5 < 50). */
     for (t_ms = 122000u; t_ms <= 132000u; t_ms += 2000u) {
         fusion_in_t in = make_ambient_in(t_ms);
         in.temp = 26.2f;
-        in.eco2 = 420.0f;
-        in.tvoc = 650.0f;
+        in.eco2 = 12000.0f;
+        in.tvoc = 18000.0f;
         in.mq2_mv = 415.0f;
         fusion_update(&f, &in, &out);
+        TEST_ASSERT(out.risk < 50.0f,
+                    "75/25 hybrid must cap CCS811-only OOD spike below WARNING");
         TEST_ASSERT(out.state < ST_WARNING,
                     "hybrid must reject aerosol VOC spike below WARNING");
     }
@@ -233,8 +235,8 @@ static int test_hybrid_e2e_fire_and_nuisance_rejection(void)
             .t_ms = t_ms,
             .temp = 36.0f,
             .hum = 55.0f,
-            .eco2 = 1100.0f,
-            .tvoc = 500.0f,
+            .eco2 = 9000.0f,
+            .tvoc = 15000.0f,
             .mq2_mv = 2200.0f,
             .flame_mv = 2800.0f,
             .flags = 0u

@@ -12,13 +12,17 @@
 #include "fusion.h"
 #include "net_mqtt.h"
 #include "proto_ndjson.h"
+#include "shared_config.h"
 #include "uart_link.h"
 
-#define FUSION_US_PER_MS 1000LL
-#define FUSION_TICK_MS 1000u
-#define FUSION_FMT_BUF 20
-#define FUSION_CSV_BUF 320
-#define FUSION_BOOT_PINGS 2
+#define FUSION_US_PER_MS     1000LL
+#define FUSION_TICK_MS       1000u
+#define FUSION_FMT_BUF       20
+#define FUSION_CSV_BUF       320
+#define FUSION_BOOT_PINGS    2
+#define FUSION_STALE_SEQ_WIN 16u
+#define FUSION_REBOOT_GAP_MS 10000u
+#define FUSION_INIT_FLAGS    ((uint16_t)(NODE_FLAG_GAS_BAD | NODE_FLAG_MQ2_WARM))
 
 static const char *TAG = "FUS";
 
@@ -61,7 +65,7 @@ static void fmt_opt(char *dst, size_t cap, bool ok, float v, const char *fmt)
     snprintf(dst, cap, fmt, (double)v);
 }
 
-static void print_fusion_csv(const rpt_t *r, uint32_t t_ms, const fusion_out_t *out)
+static void print_fusion_csv(const rpt_t *r, uint32_t t_ms, uint16_t flags, const fusion_out_t *out)
 {
     char t[FUSION_FMT_BUF], h[FUSION_FMT_BUF], c[FUSION_FMT_BUF];
     char v[FUSION_FMT_BUF], m[FUSION_FMT_BUF], f[FUSION_FMT_BUF];
@@ -73,14 +77,13 @@ static void print_fusion_csv(const rpt_t *r, uint32_t t_ms, const fusion_out_t *
     fmt_opt(f, sizeof(f), (r->valid & RPT_HAS_FLAME) != 0u, r->flame_mv, "%.1f");
 
     float n_g = fmaxf(out->feat.n[F_ECO2_D], out->feat.n[F_TVOC_D]);
-    unsigned flags = ((r->valid & RPT_HAS_FLAGS) != 0u) ? (unsigned)r->flags : 0u;
     const char *node = (r->ieee[0] != '\0') ? r->ieee : "unknown";
     char line[FUSION_CSV_BUF];
     int n = snprintf(line, sizeof(line),
                      "CSV,%lu,%s,%lu,%s,%s,%s,%s,%s,%s,%u,%d,%u,"
                      "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.1f,%d\n",
                      (unsigned long)t_ms, node, (unsigned long)r->seq,
-                     t, h, c, v, m, f, flags, (int)r->rssi, (unsigned)r->lqi,
+                     t, h, c, v, m, f, (unsigned)flags, (int)r->rssi, (unsigned)r->lqi,
                      (double)out->feat.n[F_T_D], (double)out->feat.n[F_T_RATE],
                      (double)out->feat.n[F_SMOKE], (double)n_g,
                      (double)out->feat.n[F_FLAME], (double)out->feat.n[F_HUM_D],
@@ -98,6 +101,9 @@ static void fusion_worker(void *arg)
     fusion_out_t out;
     fstate_t prev_st = ST_NORMAL;
     bool last_warmup = true;
+    uint16_t last_flags = FUSION_INIT_FLAGS;
+    uint32_t last_seq = 0u;
+    uint32_t last_rpt_ms = 0u;
     int ping_left = FUSION_BOOT_PINGS;
     uint32_t last_tick_ms = (uint32_t)(esp_timer_get_time() / FUSION_US_PER_MS);
 
@@ -112,34 +118,47 @@ static void fusion_worker(void *arg)
 
         if (got == pdTRUE) {
             if (rpt.seq != 0u) {
-                const fusion_in_t in = {
-                    .t_ms = now_ms,
-                    .temp = opt_val(&rpt, RPT_HAS_TEMP, rpt.temp),
-                    .hum = opt_val(&rpt, RPT_HAS_HUM, rpt.hum),
-                    .eco2 = opt_val(&rpt, RPT_HAS_ECO2, rpt.eco2),
-                    .tvoc = opt_val(&rpt, RPT_HAS_TVOC, rpt.tvoc),
-                    .mq2_mv = opt_val(&rpt, RPT_HAS_MQ2, rpt.mq2_mv),
-                    .flame_mv = opt_val(&rpt, RPT_HAS_FLAME, rpt.flame_mv),
-                    .flags = ((rpt.valid & RPT_HAS_FLAGS) != 0u) ? rpt.flags : 0u,
-                };
-                fusion_update(&s_fusion, &in, &out);
-                print_fusion_csv(&rpt, now_ms, &out);
+                bool is_stale = (last_seq != 0u) && (rpt.seq <= last_seq) &&
+                                ((last_seq - rpt.seq) <= FUSION_STALE_SEQ_WIN) &&
+                                ((uint32_t)(now_ms - last_rpt_ms) < FUSION_REBOOT_GAP_MS);
+                if (!is_stale) {
+                    if (last_seq != 0u && rpt.seq < last_seq) {
+                        last_flags = FUSION_INIT_FLAGS;
+                    }
+                    last_seq = rpt.seq;
+                    last_rpt_ms = now_ms;
+                    if ((rpt.valid & RPT_HAS_FLAGS) != 0u) {
+                        last_flags = rpt.flags;
+                    }
+                    const fusion_in_t in = {
+                        .t_ms = now_ms,
+                        .temp = opt_val(&rpt, RPT_HAS_TEMP, rpt.temp),
+                        .hum = opt_val(&rpt, RPT_HAS_HUM, rpt.hum),
+                        .eco2 = opt_val(&rpt, RPT_HAS_ECO2, rpt.eco2),
+                        .tvoc = opt_val(&rpt, RPT_HAS_TVOC, rpt.tvoc),
+                        .mq2_mv = opt_val(&rpt, RPT_HAS_MQ2, rpt.mq2_mv),
+                        .flame_mv = opt_val(&rpt, RPT_HAS_FLAME, rpt.flame_mv),
+                        .flags = last_flags,
+                    };
+                    fusion_update(&s_fusion, &in, &out);
+                    print_fusion_csv(&rpt, now_ms, last_flags, &out);
 
-                const char *st_str = state_name(out.state);
-                (void)net_mqtt_publish_telemetry(&rpt, out.risk, st_str);
+                    const char *st_str = state_name(out.state);
+                    (void)net_mqtt_publish_telemetry(&rpt, out.risk, st_str);
 
-                if ((out.state == ST_WARNING || out.state == ST_FIRE) && out.state != prev_st) {
-                    const char *node = (rpt.ieee[0] != '\0') ? rpt.ieee : "unknown";
-                    (void)net_mqtt_publish_alarm(
-                        node, st_str, out.risk,
-                        finite_or_zero(in.temp), finite_or_zero(in.mq2_mv),
-                        finite_or_zero(in.hum), finite_or_zero(in.eco2),
-                        finite_or_zero(in.tvoc), finite_or_zero(in.flame_mv));
-                    ESP_LOGW(TAG, "BU|FUSION|ALARM|state=%s|risk=%.1f|fired=0x%08lx",
-                             st_str, (double)out.risk, (unsigned long)out.fired);
+                    if ((out.state == ST_WARNING || out.state == ST_FIRE) && out.state != prev_st) {
+                        const char *node = (rpt.ieee[0] != '\0') ? rpt.ieee : "unknown";
+                        (void)net_mqtt_publish_alarm(
+                            node, st_str, out.risk,
+                            finite_or_zero(in.temp), finite_or_zero(in.mq2_mv),
+                            finite_or_zero(in.hum), finite_or_zero(in.eco2),
+                            finite_or_zero(in.tvoc), finite_or_zero(in.flame_mv));
+                        ESP_LOGW(TAG, "BU|FUSION|ALARM|state=%s|risk=%.1f|fired=0x%08lx",
+                                 st_str, (double)out.risk, (unsigned long)out.fired);
+                    }
+                    prev_st = out.state;
+                    last_warmup = out.warmup;
                 }
-                prev_st = out.state;
-                last_warmup = out.warmup;
             }
         } else if (ping_left > 0) {
             ping_left--;

@@ -53,8 +53,8 @@ static int test_e2e_warmup_smoldering_freeze_and_latch(void)
             .t_ms = t_ms,
             .temp = 33.0f,
             .hum = 55.0f,
-            .eco2 = 1050.0f,
-            .tvoc = 280.0f,
+            .eco2 = 9000.0f,
+            .tvoc = 15000.0f,
             .mq2_mv = 850.0f,
             .flame_mv = 3100.0f,
             .flags = 0u

@@ -8,6 +8,7 @@ Usage examples:
 
 import argparse
 import csv
+import math
 from pathlib import Path
 import statistics
 import subprocess
@@ -16,6 +17,11 @@ import tempfile
 
 
 FIRE_STATES = ("ST_WARNING", "ST_FIRE")
+
+
+def parse_opt_float(val):
+    s = val.strip()
+    return float(s) if s != "" else math.nan
 
 
 def find_default_replay_bin():
@@ -78,14 +84,14 @@ def replay_csv(replay_bin, csv_path, args, rule5_nl=False, engine="fuzzy"):
             reader = csv.DictReader(f)
             for row in reader:
                 row["t_ms"] = int(row["t_ms"])
-                row["temp"] = float(row["temp"])
-                row["hum"] = float(row["hum"])
-                row["eco2"] = float(row["eco2"])
-                row["tvoc"] = float(row["tvoc"])
-                row["mq2_mv"] = float(row["mq2_mv"])
-                row["flame_mv"] = float(row["flame_mv"])
+                row["temp"] = parse_opt_float(row["temp"])
+                row["hum"] = parse_opt_float(row["hum"])
+                row["eco2"] = parse_opt_float(row["eco2"])
+                row["tvoc"] = parse_opt_float(row["tvoc"])
+                row["mq2_mv"] = parse_opt_float(row["mq2_mv"])
+                row["flame_mv"] = parse_opt_float(row["flame_mv"])
                 row["flags"] = int(row["flags"])
-                row["pred_risk"] = float(row["pred_risk"])
+                row["pred_risk"] = parse_opt_float(row["pred_risk"])
                 row["warmup"] = int(row["warmup"])
                 row["insufficient"] = int(row["insufficient"])
                 rows.append(row)
@@ -113,7 +119,13 @@ def load_runs(replay_bin, input_path, args, rule5_nl=False, engine="fuzzy"):
             if rid == "run0" and fp.is_file() and input_path.is_dir():
                 rid = fp.stem
             runs.setdefault(rid, []).append(row)
-    return runs
+    valid_runs = {}
+    for rid, rows in runs.items():
+        if any(r["warmup"] == 0 for r in rows):
+            valid_runs[rid] = rows
+        else:
+            print(f"[WARN] skip run '{rid}' (no post-warmup samples)", file=sys.stderr)
+    return valid_runs
 
 
 def classify_run(rows):
@@ -151,14 +163,22 @@ def fit_baseline_thresholds(train_runs, flame_inverted):
             continue
         for r in rows:
             if r["warmup"] == 0:
-                mq2_vals.append(r["mq2_mv"])
-                temp_vals.append(r["temp"])
-                flame_vals.append(r["flame_mv"])
+                if math.isfinite(r["mq2_mv"]):
+                    mq2_vals.append(r["mq2_mv"])
+                if math.isfinite(r["temp"]):
+                    temp_vals.append(r["temp"])
+                if math.isfinite(r["flame_mv"]):
+                    flame_vals.append(r["flame_mv"])
 
-    if not mq2_vals:
-        print("[WARN] No post-warmup non-fire rows in train split; using fallback thresholds",
+    if not mq2_vals or not temp_vals or not flame_vals:
+        print("[WARN] Missing post-warmup non-fire channel in train split; using fallback thresholds",
               file=sys.stderr)
-        return 1000.0, 45.0, (2500.0 if flame_inverted else 1500.0)
+        return (
+            max(mq2_vals) if mq2_vals else 1000.0,
+            max(temp_vals) if temp_vals else 45.0,
+            (max(flame_vals) if flame_inverted else min(flame_vals))
+            if flame_vals else (2500.0 if flame_inverted else 1500.0),
+        )
 
     theta_mq2 = max(mq2_vals)
     theta_temp = max(temp_vals)
@@ -251,14 +271,18 @@ def evaluate_models(runs_v1, runs_v2, runs_tree, runs_hybrid, args):
         th_mq2, th_temp, th_fl = fit_baseline_thresholds(tr, args.flame_inverted)
 
         def flame_hit(r, thr=th_fl):
-            return (r["flame_mv"] > thr) if args.flame_inverted else (r["flame_mv"] < thr)
+            v = r["flame_mv"]
+            if not math.isfinite(v):
+                return False
+            return (v > thr) if args.flame_inverted else (v < thr)
 
         detectors = {
             "Fuzzy_v1": (rows1, lambda r: r["pred_state"] in FIRE_STATES),
-            "B1_MQ2": (rows1, lambda r, t=th_mq2: r["mq2_mv"] > t),
-            "B2_Temp": (rows1, lambda r, t=th_temp: r["temp"] > t),
+            "B1_MQ2": (rows1, lambda r, t=th_mq2: math.isfinite(r["mq2_mv"]) and r["mq2_mv"] > t),
+            "B2_Temp": (rows1, lambda r, t=th_temp: math.isfinite(r["temp"]) and r["temp"] > t),
             "B3_OR": (rows1, lambda r, tm=th_mq2, tt=th_temp:
-                      (r["mq2_mv"] > tm) or (r["temp"] > tt) or flame_hit(r)),
+                      (math.isfinite(r["mq2_mv"]) and r["mq2_mv"] > tm) or
+                      (math.isfinite(r["temp"]) and r["temp"] > tt) or flame_hit(r)),
         }
         if runs_v2 is not None:
             detectors["Fuzzy_v2_R5NL"] = (

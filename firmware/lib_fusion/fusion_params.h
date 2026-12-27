@@ -2,7 +2,11 @@
 #define FIRE_LIB_FUSION_PARAMS_H
 
 /* Centralized tunable parameters for lib_fusion (DEV_CODING_PLAN.md §5).
- * Placeholder defaults from §5.2-§5.4; tune & freeze in S2-3.
+ * Calibrated & frozen in M7b (S2-3) from 15 real sensor CSV runs in data/raw/:
+ *   AMBIENT_01..02, LIGHT_01..02, HAIRDRYER_01..03, STEAM_01..03,
+ *   SMOLDER_01..03, FLAME_01..02.
+ * Hybrid blend locked to 75% Fuzzy / 25% RF (w=0.25 < 2/7 -> single-sensor
+ * noise cap 0.25*100 + 0.75*30 = 47.5 < th_warning 50.0).
  *
  * Locked design rules (Stage 2):
  *  - Layer 2: rules referencing an invalid channel (valid bit = 0) yield w = 0;
@@ -65,8 +69,8 @@ typedef enum {
 #define FUSION_RULE_COUNT      15u
 #define FUSION_FIRED_HARD_TEMP (1u << 31)
 
-/* Hybrid engine (Fuzzy + Random Forest) constants. */
-#define FUSION_HYBRID_TREE_WEIGHT 0.5f
+/* Hybrid engine (75% Fuzzy + 25% Random Forest) constants. */
+#define FUSION_HYBRID_TREE_WEIGHT 0.25f
 #define FUSION_HYBRID_RISK_MAX    100.0f
 #define FUSION_HYBRID_FUZZ_MASK   0x0000FFFFu
 #define FUSION_HYBRID_TREE_MASK   0x000000FFu
@@ -119,9 +123,9 @@ typedef struct {
 #define FUSION_PARAMS_DEFAULT                                                 \
     {                                                                         \
         /* norm_lo: T_D, T_RATE, HUM_D, SMOKE, ECO2_D, TVOC_D, FLAME */       \
-        { 2.0f, 1.0f, 2.0f, 0.1f, 100.0f, 30.0f, 0.1f },                      \
+        { 2.0f, 1.0f, 2.0f, 0.18f, 2000.0f, 2500.0f, 0.1f },                  \
         /* norm_hi: T_D, T_RATE, HUM_D, SMOKE, ECO2_D, TVOC_D, FLAME */       \
-        { 20.0f, 10.0f, 15.0f, 0.8f, 800.0f, 300.0f, 0.5f },                  \
+        { 20.0f, 10.0f, 8.5f, 0.42f, 8000.0f, 12500.0f, 0.5f },               \
         0.5f,    /* temp_ema_alpha */                                         \
         60000u,  /* ols_window_ms (60 s) */                                   \
         20000u,  /* ols_min_span_ms (20 s) */                                 \
@@ -143,8 +147,8 @@ typedef struct {
             { { TERM_H,   TERM_H,   TERM_L,   TERM_L,   TERM_ANY, TERM_ANY }, FUSION_OUT_LOW  }, /* 2b */ \
             { { TERM_ANY, TERM_ANY, TERM_H,   TERM_H,   TERM_ANY, TERM_ANY }, FUSION_OUT_HIGH }, /* 3  */ \
             { { TERM_M,   TERM_ANY, TERM_H,   TERM_ANY, TERM_ANY, TERM_ANY }, FUSION_OUT_HIGH }, /* 4  */ \
-            { { TERM_ANY, TERM_ANY, TERM_M,   TERM_M,   TERM_ANY, TERM_ANY }, FUSION_OUT_MED  }, /* 5  */ \
-            { { TERM_M,   TERM_M,   TERM_ANY, TERM_ANY, TERM_ANY, TERM_ANY }, FUSION_OUT_MED  }, /* 6  */ \
+            { { TERM_ANY, TERM_ANY, TERM_M,   TERM_NL,  TERM_ANY, TERM_ANY }, FUSION_OUT_MED  }, /* 5  */ \
+            { { TERM_M,   TERM_M,   TERM_NL,  TERM_ANY, TERM_ANY, TERM_ANY }, FUSION_OUT_MED  }, /* 6  */ \
             { { TERM_H,   TERM_ANY, TERM_L,   TERM_L,   TERM_ANY, TERM_ANY }, FUSION_OUT_LOW  }, /* 7  */ \
             { { TERM_L,   TERM_ANY, TERM_H,   TERM_L,   TERM_ANY, TERM_ANY }, FUSION_OUT_LOW  }, /* 8  */ \
             { { TERM_L,   TERM_ANY, TERM_L,   TERM_H,   TERM_ANY, TERM_ANY }, FUSION_OUT_LOW  }, /* 9  */ \

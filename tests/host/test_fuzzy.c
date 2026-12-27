@@ -219,6 +219,22 @@ static int test_sugeno_mandatory_vectors(void)
     TEST_ASSERT_FLOAT_WITHIN(0.5f, 30.0f, risk);
     TEST_ASSERT_FLOAT_WITHIN(1e-4f, 30.0f, out.risk);
     TEST_ASSERT_EQUAL_INT((int)((1u << 4) | (1u << 9)), (int)out.fired);
+
+    /* Calibrated M7b rules: R5 (S=M & G=H -> 60) and R6 (T=M & R=M & S=NL -> 60). */
+    f = make_feat_6(0.0f, 0.0f, 0.5f, 0.9f, 0.0f, 0.0f);
+    risk = fuzzy_infer(&p, &f, &out);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 60.0f, risk);
+    TEST_ASSERT_EQUAL_INT((int)(1u << 7), (int)out.fired);
+
+    f = make_feat_6(0.5f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f);
+    risk = fuzzy_infer(&p, &f, &out);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.0f, risk);
+    TEST_ASSERT_EQUAL_INT(0, (int)out.fired);
+
+    f = make_feat_6(0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0.0f);
+    risk = fuzzy_infer(&p, &f, &out);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 60.0f, risk);
+    TEST_ASSERT_EQUAL_INT((int)(1u << 8), (int)out.fired);
     return 0;
 }
 
@@ -290,11 +306,11 @@ static int test_sugeno_invalid_channels_and_min_weight(void)
     TEST_ASSERT_EQUAL_INT((int)((1u << 5) | (1u << 6) | (1u << 7)),
                           (int)out.fired);
 
-    /* Sub-threshold firing sum (R3 w=0.0005 < fuzzy_min_weight=1e-3) -> 0.0. */
-    f = make_feat_6(0.0f, 0.0f, 0.6001f, 0.9f, 0.0f, 0.0f);
+    /* Sub-threshold firing sum (R4 T=M & S=H w=0.0005 < fuzzy_min_weight=1e-3) -> 0.0. */
+    f = make_feat_6(0.5f, 0.0f, 0.6001f, 0.0f, 0.0f, 0.0f);
     risk = fuzzy_infer(&p, &f, &out);
     TEST_ASSERT_FLOAT_WITHIN(1e-6f, 0.0f, risk);
-    TEST_ASSERT_EQUAL_INT((int)(1u << 5), (int)out.fired);
+    TEST_ASSERT_EQUAL_INT((int)(1u << 6), (int)out.fired);
     return 0;
 }
 

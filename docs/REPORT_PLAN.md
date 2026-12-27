@@ -13,9 +13,10 @@
   - Nguồn sự thật kỹ thuật của hệ thống: `docs/DEV_CODING_PLAN.md` (v2.0 Final), `docs/pinmap_verified.md`, `STATE.md`, và mã nguồn thực tế trong `firmware/`, `cloud/`, `tools/`.
   
 ### Quy tắc nội dung bắt buộc (đã chốt)
-1. **Kiến trúc thuật toán mặc định là Hybrid Data Fusion:** Hệ thống sử dụng bộ suy diễn lai có nhận thức lỗi (`INFER_HYBRID` = kết hợp **Logic mờ Sugeno bậc 0** và **Rừng ngẫu nhiên gọn nhẹ – Lightweight Random Forest / Tree-based TinyML**, tự động lùi về Logic mờ khi phát hiện khuyết/lỗi kênh cảm biến). Trong Chương 4 và Chương 5, **không tách để so sánh riêng lẻ từng bộ suy diễn Fuzzy hay Random Forest với nhau**; chỉ đánh giá và đối chứng hiệu năng của **thuật toán kết hợp dữ liệu lai (Hybrid)** với **các phương pháp ngưỡng đơn cảm biến truyền thống (`B1` MQ-2, `B2` Nhiệt độ, `B3` Logical OR)**.
+1. **Kiến trúc thuật toán mặc định là Hybrid Data Fusion:** Hệ thống sử dụng bộ suy diễn lai (`INFER_HYBRID` = kết hợp song song **Logic mờ Sugeno bậc 0** và **Rừng ngẫu nhiên gọn nhẹ – Lightweight Random Forest / Tree-based TinyML**). Trong Chương 4 và Chương 5, **không tách để so sánh riêng lẻ từng bộ suy diễn Fuzzy hay Random Forest với nhau**; chỉ đánh giá và đối chứng hiệu năng của **thuật toán kết hợp dữ liệu lai (Hybrid)** với **các phương pháp ngưỡng đơn cảm biến truyền thống (`B1` MQ-2, `B2` Nhiệt độ, `B3` Logical OR)** *(cơ chế nhận thức lỗi cảm biến để ngỏ ở Chương 6 làm hạn chế/hướng phát triển)*.
 2. **Không đưa các công cụ kiểm thử nội bộ (Unit Test / CTest) vào báo cáo:** Các bài test tự tạo trên PC (`tests/host/test_*.c`, CTest, ASAN/UBSAN...) chỉ phục vụ giai đoạn phát triển và sẽ bị loại bỏ khi hoàn thiện đồ án — **coi như không tồn tại trong báo cáo**. Chương 5 chỉ trình bày kết quả thực nghiệm thực tế trên phần cứng, mạng Zigbee, bộ dữ liệu cháy/nhiễu, hệ thống cảnh báo tại chỗ và Web Dashboard (cùng thông số tài nguyên biên dịch firmware thực tế trên ESP32 nếu cần).
 3. **Trung thực số liệu:** Mọi số liệu chưa đo thực tế (`M7b`, `M8e`, `S3-3`) được đánh dấu rõ bằng `[CHỜ SỐ LIỆU THỰC NGHIỆM]` để điền sau khi hoàn tất đo đạc; tuyệt đối không bịa số liệu.
+4. **Văn phong trình bày (đã chốt từ Chương 2–4):** Giọng văn kỹ thuật trung dung, rõ ràng, tự nhiên như sinh viên hiểu bài viết lại (không quá hàn lâm hay nhồi nhét mã hex/chi tiết vụn); **giải thích ngắn gọn khái niệm cốt lõi ngay khi nhắc tới** (như Endpoint, ZCL, NDJSON, Topic, QoS...) để người đọc không cần tra cứu ngoài; mỗi công thức toán học đi kèm bảng 2 cột (**Công thức hiển thị | Mã LaTeX**); lưu đồ Chương 4 vẽ **tối giản, đơn sắc nền trắng nét đen**.
 
 ---
 
@@ -61,7 +62,7 @@
   - **2.3.1.** Tiền xử lý tín hiệu và trích xuất đặc trưng *(lọc trung vị 3 mẫu Med3, trung bình trượt MA, hồi quy tuyến tính bình phương tối thiểu OLS tính tốc độ tăng nhiệt $dT/dt$, đường nền thích nghi EMA)*.
   - **2.3.2.** Hệ suy diễn mờ Takagi–Sugeno bậc 0 *(hàm thuộc hình thang, toán tử mờ, luật hợp thành, công thức giải mờ trung bình trọng số — nguồn: Takagi & Sugeno 1985 và bài báo Fuzzy Fire Detection trong `articles/`)*.
   - **2.3.3.** Học máy dựa trên cây quyết định và Rừng ngẫu nhiên gọn nhẹ (Random Forest / Tree-based TinyML) *(cơ sở lý thuyết Random Forest – Breiman 2001, ưu thế của mô hình cây trên dữ liệu dạng bảng ít chiều – Grinsztajn et al., ứng dụng phát hiện cháy sớm đa cảm biến trong `articles/`)*.
-  - **2.3.4.** Cơ sở phương pháp kết hợp lai có nhận thức lỗi (Fault-Aware Hybrid Fusion) giữa tri thức chuyên gia (Logic mờ) và học từ dữ liệu (Rừng ngẫu nhiên).
+  - **2.3.4.** Cơ sở phương pháp kết hợp lai (Hybrid Fusion) giữa tri thức chuyên gia (Logic mờ) và học từ dữ liệu (Rừng ngẫu nhiên).
 - [ ] **2.4. Kết luận chương**
 
 ---
@@ -101,10 +102,10 @@
 - [ ] **4.4. Thiết kế và cài đặt thuật toán Kết hợp dữ liệu đa cảm biến lai (`lib_fusion`)**
   - **4.4.1.** Kiến trúc ba tầng tách rời (C99 thuần, không cấp phát bộ nhớ động Heap, chạy trực tiếp tại biên trên ESP32).
   - **4.4.2.** Tầng 1 – Trích xuất đặc trưng và đường nền thích nghi (`fusion_features`: lọc `Med3`/`MA`, OLS $dT/dt$ cửa sổ `60 s` chống tràn `uint32_t`, đường nền `120 s` + EMA `600 s` đóng băng khi `state != ST_NORMAL`, xử lý `warmup`/`insufficient`, chuẩn hóa `[0, 1]` và tổng hợp kênh khí $G = \max(\text{eCO}_2, \text{TVOC})$).
-  - **4.4.3.** Tầng 2 – Bộ suy diễn lai nhận thức lỗi (`INFER_HYBRID`):
+  - **4.4.3.** Tầng 2 – Bộ suy diễn lai (`INFER_HYBRID`):
     - *Nhánh tri thức chuyên gia – Logic mờ Sugeno bậc 0:* hàm thuộc hình thang `L/M/H/NL`, bảng 15 luật mờ phủ các kịch bản cháy và triệt nhiễu sinh hoạt, công thức giải mờ.
     - *Nhánh học từ dữ liệu – Rừng ngẫu nhiên gọn nhẹ (Lightweight Random Forest / Tree-based TinyML):* quy trình huấn luyện bằng Python `scikit-learn` (`tools/train_tree.py`, chia tập theo phiên đo 60/40 chống rò rỉ dữ liệu, `5–7` cây độ sâu `3–4`), xuất mảng nút tĩnh thuần C99 (`const rf_node_t`) không dùng runtime nặng.
-    - *Cơ chế kết hợp lai và chống lỗi kênh:* tổng hợp điểm rủi ro 50/50 khi đủ kênh hợp lệ và tự động chuyển về nhánh Logic mờ khi phát hiện khuyết/lỗi cảm biến cục bộ.
+    - *Cơ chế kết hợp lai:* tổng hợp điểm rủi ro song song giữa nhánh học máy và nhánh Logic mờ với trọng số logic mờ cao hơn đóng vai trò chính.
   - **4.4.4.** Tầng 3 – Bộ giám sát quyết định trạng thái (`fusion_decide`: 4 mức `NORMAL/CAUTION/WARNING/FIRE`, ngưỡng `25/50/75`, vùng trễ hysteresis `10`, bộ đếm xác nhận `N_UP=2`/`N_DOWN=5`, chốt `FIRE Latch 60 s`, bảo vệ cứng theo EN 54-5 Class A1 $T \ge 65\,^\circ\text{C} \times 2$).
 - [ ] **4.5. Thiết kế phần mềm đám mây và giao diện giám sát Web Dashboard**
   - **4.5.1.** Kiến trúc máy chủ ứng dụng `Node.js/Express` (Render), kết nối EMQX MQTT/TLS và cơ sở dữ liệu `PostgreSQL` (Aiven: 2 bảng `users`, `alarm_logs`).

@@ -19,6 +19,9 @@
 #include "shared_config.h"
 #include "version.h"
 #include "zb_coord.h"
+#define RPT_ALL_MASK (RPT_HAS_TEMP | RPT_HAS_HUM | RPT_HAS_ECO2 | RPT_HAS_TVOC | \
+                      RPT_HAS_MQ2 | RPT_HAS_FLAME | RPT_HAS_FLAGS)
+
 typedef struct { bool used; uint16_t sa; rpt_t rpt; bool pending; uint32_t first_ms; } node_slot_t;
 static const char *TAG = "BRG";
 static QueueHandle_t s_queue;
@@ -58,7 +61,9 @@ static void flush_slot(node_slot_t *slot)
     int n = proto_enc_rpt(line, sizeof(line), &slot->rpt);
     if (n > 0) {
         uart_send(line, n);
-        ESP_LOGI(TAG, "BU|ZB_BRIDGE|RPT|SA=0x%04x|seq=%lu", slot->sa, (unsigned long)slot->rpt.seq);
+        int plen = (line[n - 1] == '\n') ? (n - 1) : n;
+        ESP_LOGI(TAG, "BU|ZB_BRIDGE|RPT|SA=0x%04x|seq=%lu|%.*s",
+                 slot->sa, (unsigned long)slot->rpt.seq, plen, line);
     } else {
         ESP_LOGW(TAG, "BU|ZB_BRIDGE|RPT|FAIL|%d", n);
     }
@@ -81,6 +86,7 @@ static bool map_report(node_slot_t *slot, const zb_evt_t *e)
         if (e->cluster == ESP_ZB_ZCL_CLUSTER_ID_TEMP_MEASUREMENT &&
             e->attr == ESP_ZB_ZCL_ATTR_TEMP_MEASUREMENT_VALUE_ID &&
             e->attr_type == ESP_ZB_ZCL_ATTR_TYPE_S16) {
+            if (e->val.s16 == UART_BRIDGE_ZCL_TEMP_INVALID) return false;
             r->temp = (float)e->val.s16 / ZCL_CENTI_SCALE;
             r->valid |= RPT_HAS_TEMP;
             return true;
@@ -88,6 +94,7 @@ static bool map_report(node_slot_t *slot, const zb_evt_t *e)
         if (e->cluster == ESP_ZB_ZCL_CLUSTER_ID_REL_HUMIDITY_MEASUREMENT &&
             e->attr == ESP_ZB_ZCL_ATTR_REL_HUMIDITY_MEASUREMENT_VALUE_ID &&
             e->attr_type == ESP_ZB_ZCL_ATTR_TYPE_U16) {
+            if (e->val.u16 == UART_BRIDGE_ZCL_HUM_INVALID) return false;
             r->hum = (float)e->val.u16 / ZCL_CENTI_SCALE;
             r->valid |= RPT_HAS_HUM;
             return true;
@@ -144,13 +151,19 @@ static void on_leave(const zb_evt_t *e)
 static void on_report(const zb_evt_t *e)
 {
     node_slot_t *slot = slot_acquire(e->sa);
-    bool seq = e->ep == EP_FLAGS && e->cluster == ESP_ZB_ZCL_CLUSTER_ID_ANALOG_INPUT &&
-               e->attr == ESP_ZB_ZCL_ATTR_ANALOG_INPUT_APPLICATION_TYPE_ID && e->attr_type == ESP_ZB_ZCL_ATTR_TYPE_U32;
+    bool is_seq = e->ep == EP_FLAGS && e->cluster == ESP_ZB_ZCL_CLUSTER_ID_ANALOG_INPUT &&
+                  e->attr == ESP_ZB_ZCL_ATTR_ANALOG_INPUT_APPLICATION_TYPE_ID &&
+                  e->attr_type == ESP_ZB_ZCL_ATTR_TYPE_U32;
     if (slot == NULL) return;
     if (slot->rpt.ieee[0] == '\0' && e->ieee[0] != '\0') memcpy(slot->rpt.ieee, e->ieee, PROTO_IEEE_LEN);
+    if (is_seq && slot->pending && slot->rpt.seq != 0u && e->val.u32 != slot->rpt.seq) {
+        flush_slot(slot);
+    }
     if (!map_report(slot, e)) return;
     if (!slot->pending) { slot->pending = true; slot->first_ms = now_ms(); }
-    if (seq) flush_slot(slot);
+    if (slot->rpt.seq != 0u && (slot->rpt.valid & RPT_ALL_MASK) == RPT_ALL_MASK) {
+        flush_slot(slot);
+    }
 }
 static void check_timeouts(uint32_t now)
 {

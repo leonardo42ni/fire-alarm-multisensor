@@ -373,9 +373,9 @@ static int test_feat_baseline_freeze_and_full_scaling(void)
             .t_ms = t_ms,
             .temp = 25.0f + 10.0f * ((float)(t_ms - 120000u) / 60000.0f),
             .hum = 45.0f,
-            .eco2 = 850.0f,
-            .tvoc = 175.0f,
-            .mq2_mv = 1450.0f,
+            .eco2 = 5400.0f,
+            .tvoc = 7510.0f,
+            .mq2_mv = 1300.0f,
             .flame_mv = 2100.0f,
             .flags = 0u
         };
@@ -388,11 +388,11 @@ static int test_feat_baseline_freeze_and_full_scaling(void)
     TEST_ASSERT(f.x[F_T_D] > 8.0f, "F_T_D reflects frozen 25 C baseline");
     TEST_ASSERT_FLOAT_WITHIN(1e-5, 0.0, f.x[F_HUM_D]);
     TEST_ASSERT_FLOAT_WITHIN(1e-5, 0.0, f.n[F_HUM_D]);
-    TEST_ASSERT_FLOAT_WITHIN(1e-4, 0.45, f.x[F_SMOKE]);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4, 0.30, f.x[F_SMOKE]);
     TEST_ASSERT_FLOAT_WITHIN(1e-4, 0.5, f.n[F_SMOKE]);
-    TEST_ASSERT_FLOAT_WITHIN(1e-3, 450.0, f.x[F_ECO2_D]);
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, 5000.0, f.x[F_ECO2_D]);
     TEST_ASSERT_FLOAT_WITHIN(1e-3, 0.5, f.n[F_ECO2_D]);
-    TEST_ASSERT_FLOAT_WITHIN(1e-3, 165.0, f.x[F_TVOC_D]);
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, 7500.0, f.x[F_TVOC_D]);
     TEST_ASSERT_FLOAT_WITHIN(1e-3, 0.5, f.n[F_TVOC_D]);
     TEST_ASSERT_FLOAT_WITHIN(1e-4, 0.30, f.x[F_FLAME]);
     TEST_ASSERT_FLOAT_WITHIN(1e-4, 0.5, f.n[F_FLAME]);
@@ -403,16 +403,16 @@ static int test_feat_baseline_freeze_and_full_scaling(void)
         fusion_in_t in = {
             .t_ms = t_ms,
             .temp = 80.0f,
-            .hum = 58.5f,
-            .eco2 = 2500.0f,
-            .tvoc = 1000.0f,
+            .hum = 55.25f,
+            .eco2 = 10000.0f,
+            .tvoc = 16000.0f,
             .mq2_mv = 3000.0f,
             .flame_mv = 3900.0f,
             .flags = 0u
         };
         feat_update(&st, &p, &in, false, &f, &warmup, &insuff);
     }
-    TEST_ASSERT_FLOAT_WITHIN(1e-4, 8.5, f.x[F_HUM_D]);
+    TEST_ASSERT_FLOAT_WITHIN(1e-4, 5.25, f.x[F_HUM_D]);
     TEST_ASSERT_FLOAT_WITHIN(1e-4, 0.5, f.n[F_HUM_D]);
     TEST_ASSERT_FLOAT_WITHIN(1e-4, 0.30, f.x[F_FLAME]);
     TEST_ASSERT_FLOAT_WITHIN(1e-4, 0.5, f.n[F_FLAME]);

@@ -32,7 +32,7 @@
 #define GAS_RESET_WAIT_MS 100u
 #endif
 #ifndef GAS_ENV_UPDATE_MS
-#define GAS_ENV_UPDATE_MS 60000u
+#define GAS_ENV_UPDATE_MS 10000u
 #endif
 #ifndef GAS_STABLE_MS
 #if BENCH_MODE
