@@ -7,7 +7,7 @@
   <style>
     :root {
       --bg: #f5f6f8;
-      --surface: #ffffff;
+      --surface: #fff;
       --border: #cbd5e1;
       --text: #1f2328;
       --muted: #59636e;
@@ -22,243 +22,64 @@
       --blue: #0969da;
     }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      font-size: 14px;
-      line-height: 1.45;
-    }
+    body { margin: 0; font-family: "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
     .hidden { display: none !important; }
-    .container { max-width: 1120px; margin: 0 auto; padding: 16px; }
-
-    /* Login */
-    .login-wrap {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-    .login-box {
-      width: 100%;
-      max-width: 360px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 0;
-      padding: 24px;
-    }
-    .login-box h1 { margin: 0 0 6px; font-size: 18px; }
-    .login-box p { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
-    .field { margin-bottom: 12px; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 16px; }
+    .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .login-box { width: 100%; max-width: 340px; background: var(--surface); border: 1px solid var(--border); padding: 20px; }
+    .login-box h1 { margin: 0 0 14px; font-size: 17px; }
+    .field { margin-bottom: 10px; }
     .field label { display: block; margin-bottom: 4px; font-weight: 600; font-size: 13px; }
-    .field input {
-      width: 100%;
-      padding: 8px 10px;
-      border: 1px solid var(--border);
-      border-radius: 2px;
-      font-size: 14px;
-      background: #fff;
-      color: var(--text);
-    }
-    .field input:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
-    .err-msg { color: var(--red); font-size: 13px; min-height: 18px; margin-bottom: 10px; }
-
-    /* Buttons */
-    button {
-      cursor: pointer;
-      font: inherit;
-      font-weight: 600;
-      border-radius: 2px;
-      border: 1px solid var(--border);
-      background: #ffffff;
-      color: var(--text);
-      padding: 6px 12px;
-    }
-    button:hover:not(:disabled) { background: #eaeef2; }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .field input { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 2px; font-size: 14px; }
+    .err { color: var(--red); font-size: 13px; min-height: 18px; margin-bottom: 8px; }
+    button { cursor: pointer; font: inherit; font-weight: 600; border-radius: 2px; border: 1px solid var(--border); background: #fff; color: var(--text); padding: 6px 12px; }
+    button:hover { background: #eaeef2; }
     .btn-primary { width: 100%; background: var(--blue); border-color: var(--blue); color: #fff; }
-    .btn-primary:hover:not(:disabled) { background: #0859b8; }
+    .btn-primary:hover { background: #0859b8; }
     .btn-danger { background: var(--red); border-color: var(--red); color: #fff; }
-    .btn-danger:hover:not(:disabled) { background: #a40e26; }
-
-    /* Topbar */
-    .topbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
+    .btn-danger:hover { background: #a40e26; }
+    .topbar, .status-strip, .alert-banner, .panel {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 0;
-      padding: 10px 16px;
-      margin-bottom: 12px;
-    }
-    .topbar-title { font-size: 16px; font-weight: 700; }
-    .meta-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-    }
-    .meta-item { white-space: nowrap; }
-    .meta-sep { color: var(--border); user-select: none; }
-    .meta-status {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-    .meta-status::before {
-      content: "";
-      display: inline-block;
-      width: 8px;
-      height: 8px;
-      background: currentColor;
-    }
-    .status-ok { color: var(--green); }
-    .status-bad { color: var(--red); }
-
-    /* Status strip & alert banner */
-    .status-strip {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-left: 5px solid var(--muted);
-      border-radius: 0;
-      padding: 12px 16px;
-      margin-bottom: 12px;
-    }
-    .status-strip.st-NORMAL { border-left-color: var(--green); background: var(--green-bg); }
-    .status-strip.st-CAUTION { border-left-color: var(--yellow); background: var(--yellow-bg); }
-    .status-strip.st-WARNING { border-left-color: var(--orange); background: var(--orange-bg); }
-    .status-strip.st-FIRE { border-left-color: var(--red); background: var(--red-bg); }
-    .status-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 16px; }
-    .status-state { font-size: 18px; font-weight: 700; }
-    .status-risk {
-      font-size: 16px;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
-    }
-    .status-sub { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-    .status-actions { display: flex; align-items: center; gap: 10px; }
-    .mute-feedback { font-size: 13px; color: var(--muted); }
-
-    .alert-banner {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      background: var(--red-bg);
-      border: 1px solid #ffaba8;
-      border-left: 5px solid var(--red);
-      color: #82071e;
-      border-radius: 0;
       padding: 10px 14px;
-      margin-bottom: 12px;
-      font-weight: 600;
-    }
-
-    /* 6-Tile Sensor Grid (3x2) */
-    .metrics-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-    @media (max-width: 780px) {
-      .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 480px) {
-      .metrics-grid { grid-template-columns: 1fr; }
-    }
-    .metric-box {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 0;
-      padding: 14px 16px;
-      text-align: left;
-    }
-    .metric-label {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.02em;
-      margin-bottom: 6px;
-    }
-    .metric-main {
-      display: flex;
-      align-items: baseline;
-      gap: 6px;
-      line-height: 1.15;
-    }
-    .metric-val {
-      font-size: 28px;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
-    }
-    .metric-val.val-ok { color: var(--green); }
-    .metric-val.val-warn { color: var(--orange); }
-    .metric-val.val-danger { color: var(--red); }
-    .metric-val.val-muted { color: var(--muted); }
-    .metric-unit {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--muted);
-    }
-    .metric-sub {
-      margin-top: 6px;
-      font-size: 12px;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-      min-height: 17px;
-    }
-
-    /* Alarm table section */
-    .table-panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 0;
-      padding: 14px 16px;
-    }
-    .table-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
       margin-bottom: 10px;
     }
-    .table-head h2 { margin: 0; font-size: 15px; }
-    .table-scroll { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-    th, td {
-      padding: 7px 10px;
-      border-bottom: 1px solid var(--border);
-      text-align: left;
-      white-space: nowrap;
+    .topbar, .status-strip, .alert-banner, .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
     }
-    th { background: var(--bg); font-weight: 600; color: var(--muted); }
-    .tag {
-      display: inline-block;
-      padding: 1px 7px;
-      border-radius: 2px;
-      font-weight: 600;
-      font-size: 12px;
-    }
+    .topbar-title { font-size: 15px; font-weight: 700; }
+    .meta, .status-main, .status-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13px; }
+    .ok { color: var(--green); }
+    .warn { color: var(--orange); }
+    .bad { color: var(--red); }
+    .status-strip { border-left: 5px solid var(--muted); }
+    .st-NORMAL { border-left-color: var(--green); background: var(--green-bg); }
+    .st-CAUTION { border-left-color: var(--yellow); background: var(--yellow-bg); }
+    .st-WARNING { border-left-color: var(--orange); background: var(--orange-bg); }
+    .st-FIRE { border-left-color: var(--red); background: var(--red-bg); }
+    .status-state { font-size: 17px; font-weight: 700; }
+    .status-risk, .val, table { font-variant-numeric: tabular-nums; }
+    .status-risk { font-size: 15px; font-weight: 700; font-family: Consolas, monospace; }
+    .alert-banner { background: var(--red-bg); border-color: #ffaba8; border-left: 5px solid var(--red); color: #82071e; font-weight: 600; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+    @media (max-width: 720px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 480px) { .grid { grid-template-columns: 1fr; } }
+    .box { background: var(--surface); border: 1px solid var(--border); padding: 12px 14px; }
+    .label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; }
+    .val { font-size: 26px; font-weight: 700; font-family: Consolas, monospace; line-height: 1.15; }
+    .unit { font-size: 13px; color: var(--muted); margin-left: 5px; }
+    .sub { font-size: 12px; color: var(--muted); margin-top: 4px; font-family: Consolas, monospace; }
+    .panel-head { margin-bottom: 8px; }
+    .panel-head h2 { margin: 0; font-size: 14px; }
+    .scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 6px 9px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+    th { background: var(--bg); color: var(--muted); font-weight: 600; }
+    .tag { display: inline-block; padding: 1px 6px; border-radius: 2px; font-size: 12px; font-weight: 600; }
     .tag-FIRE { background: var(--red-bg); color: var(--red); }
     .tag-WARNING { background: var(--orange-bg); color: var(--orange); }
     .tag-CAUTION { background: var(--yellow-bg); color: var(--yellow); }
@@ -266,37 +87,28 @@
   </style>
 </head>
 <body>
-
   <section id="login-view" class="login-wrap hidden">
     <form id="login-form" class="login-box">
-      <h1>Hệ thống Báo cháy Đa cảm biến</h1>
-      <p>Đăng nhập để xem thông số trực tiếp và lịch sử báo cháy</p>
+      <h1>Báo cháy Đa cảm biến</h1>
       <div class="field">
         <label for="username">Tài khoản</label>
-        <input id="username" name="username" type="text" autocomplete="username" required />
+        <input id="username" type="text" autocomplete="username" required />
       </div>
       <div class="field">
         <label for="password">Mật khẩu</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required />
+        <input id="password" type="password" autocomplete="current-password" required />
       </div>
-      <div id="login-err" class="err-msg"></div>
+      <div id="login-err" class="err"></div>
       <button type="submit" class="btn-primary">Đăng nhập</button>
     </form>
   </section>
 
-  <main id="dash-view" class="container hidden">
+  <main id="dash-view" class="wrap hidden">
     <header class="topbar">
       <div class="topbar-title">Giám sát &amp; Báo cháy Đa cảm biến</div>
-      <div class="meta-row">
-        <span class="meta-item" id="gw-pill">GW: --</span>
-        <span class="meta-sep" aria-hidden="true">|</span>
-        <span class="meta-status status-bad" id="ws-pill">WS: Mất kết nối</span>
-        <span class="meta-sep" aria-hidden="true">|</span>
-        <span class="meta-status status-bad" id="mqtt-pill">MQTT: Offline</span>
-        <span class="meta-sep" aria-hidden="true">|</span>
-        <span class="meta-item" id="last-rx">Cập nhật: --</span>
-        <span class="meta-sep" aria-hidden="true">|</span>
-        <span class="meta-item" id="user-pill">--</span>
+      <div class="meta">
+        <span id="ws-st" class="bad">WS: Offline</span>
+        <span id="mqtt-st" class="bad">MQTT: Offline</span>
         <button id="logout-btn" type="button">Đăng xuất</button>
       </div>
     </header>
@@ -305,28 +117,53 @@
       <div class="status-main">
         <span id="state-text" class="status-state">CHỜ DỮ LIỆU</span>
         <span id="risk-text" class="status-risk">Risk: -- / 100</span>
-        <span id="node-text" class="status-sub">Node: --</span>
-        <span id="seq-text" class="status-sub">Seq: --</span>
       </div>
       <div class="status-actions">
-        <span id="mute-msg" class="mute-feedback"></span>
+        <span id="mute-msg"></span>
         <button id="mute-btn" type="button" class="btn-danger">Tắt còi</button>
       </div>
     </section>
 
     <div id="alert-banner" class="alert-banner hidden">
       <span id="alert-text">CẢNH BÁO CHÁY</span>
-      <button id="alert-close" type="button">Ẩn thông báo</button>
+      <button id="alert-close" type="button">Ẩn</button>
     </div>
 
-    <section id="metrics-grid" class="metrics-grid"></section>
+    <section class="grid">
+      <div class="box">
+        <div class="label">Nhiệt độ (SHT31)</div>
+        <div><span id="v-temp" class="val">--</span><span class="unit">°C</span></div>
+      </div>
+      <div class="box">
+        <div class="label">Độ ẩm (SHT31)</div>
+        <div><span id="v-hum" class="val">--</span><span class="unit">%RH</span></div>
+      </div>
+      <div class="box">
+        <div class="label">eCO₂ (CCS811)</div>
+        <div><span id="v-eco2" class="val">--</span><span class="unit">ppm</span></div>
+      </div>
+      <div class="box">
+        <div class="label">TVOC (CCS811)</div>
+        <div><span id="v-tvoc" class="val">--</span><span class="unit">ppb</span></div>
+      </div>
+      <div class="box">
+        <div class="label">Khói (MQ-2)</div>
+        <div id="v-mq2" class="val">--</div>
+        <div id="s-mq2" class="sub">-- mV</div>
+      </div>
+      <div class="box">
+        <div class="label">Hồng ngoại (KY-026)</div>
+        <div id="v-flame" class="val">--</div>
+        <div id="s-flame" class="sub">-- mV</div>
+      </div>
+    </section>
 
-    <section class="table-panel">
-      <div class="table-head">
+    <section class="panel">
+      <div class="panel-head">
         <h2>Lịch sử báo cháy (50 gần nhất)</h2>
         <button id="refresh-btn" type="button">Làm mới</button>
       </div>
-      <div class="table-scroll">
+      <div class="scroll">
         <table>
           <thead>
             <tr>
@@ -342,9 +179,7 @@
               <th>MQ-2 (mV)</th>
             </tr>
           </thead>
-          <tbody id="alarm-tbody">
-            <tr><td colspan="10">Đang tải...</td></tr>
-          </tbody>
+          <tbody id="alarm-tbody"><tr><td colspan="10">Đang tải...</td></tr></tbody>
         </table>
       </div>
     </section>
