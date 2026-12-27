@@ -1,15 +1,26 @@
 'use strict';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
+// Node status bitmasks (firmware/common/shared_config.h)
+const FLAG_SHT_FAIL = 2;
+const FLAG_GAS_BAD = 4;
+const FLAG_MQ2_WARM = 8;
 
-const GAUGE_SPECS = [
-  { key: 'risk', label: 'Chỉ số Risk', unit: '/ 100', min: 0, max: 100, dec: 1, featured: true },
-  { key: 'temp', label: 'Nhiệt độ (SHT31)', unit: '°C', min: 0, max: 80, dec: 1 },
-  { key: 'hum', label: 'Độ ẩm (SHT31)', unit: '%RH', min: 0, max: 100, dec: 1 },
-  { key: 'eco2', label: 'Khí eCO₂ (CCS811)', unit: 'ppm', min: 400, max: 2000, dec: 0 },
-  { key: 'tvoc', label: 'Khí TVOC (CCS811)', unit: 'ppb', min: 0, max: 1000, dec: 0 },
-  { key: 'mq2_mv', label: 'Khói MQ-2', unit: 'mV', min: 0, max: 4000, dec: 0 },
-  { key: 'flame_mv', label: 'Hồng ngoại Flame', unit: 'mV', min: 0, max: 4000, dec: 0 },
+// Scaled ADC fault bounds (ADC_FAULT_LOW=20 mV, HIGH=3050 mV, ADC_DIV_RATIO=2.0)
+const ADC_MIN_MV = 40;
+const ADC_MAX_MV = 6100;
+
+// Display thresholds derived from 18 real CSV runs in data/raw/
+const MQ2_LOW_MV = 950;
+const MQ2_HIGH_MV = 1300;
+const FLAME_DETECT_MV = 2800;
+
+const METRIC_SPECS = [
+  { key: 'temp', label: 'Nhiệt độ · SHT31', unit: '°C', dec: 1, kind: 'num' },
+  { key: 'hum', label: 'Độ ẩm · SHT31', unit: '%RH', dec: 1, kind: 'num' },
+  { key: 'eco2', label: 'Khí eCO₂ · CCS811', unit: 'ppm', dec: 0, kind: 'num' },
+  { key: 'tvoc', label: 'Khí TVOC · CCS811', unit: 'ppb', dec: 0, kind: 'num' },
+  { key: 'mq2_mv', label: 'Khói · MQ-2', unit: '', kind: 'smoke' },
+  { key: 'flame_mv', label: 'Hồng ngoại · KY-026', unit: '', kind: 'flame' },
 ];
 
 const STATE_COLORS = {
@@ -20,77 +31,115 @@ const STATE_COLORS = {
 };
 
 const el = (id) => document.getElementById(id);
-const gaugeDom = {};
+const metricDom = {};
 let ws = null;
 let reconnectTimer = null;
 let loggedIn = false;
 
-function buildGauges() {
-  const grid = el('gauges-grid');
+function buildMetrics() {
+  const grid = el('metrics-grid');
   grid.textContent = '';
-  for (const spec of GAUGE_SPECS) {
-    const panel = document.createElement('div');
-    panel.className = spec.featured ? 'gauge-panel featured' : 'gauge-panel';
+  for (const spec of METRIC_SPECS) {
+    const box = document.createElement('div');
+    box.className = 'metric-box';
 
-    const title = document.createElement('div');
-    title.className = 'gauge-title';
-    title.textContent = `${spec.label} (${spec.unit})`;
+    const label = document.createElement('div');
+    label.className = 'metric-label';
+    label.textContent = spec.label;
 
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 120 72');
-    svg.setAttribute('class', 'gauge-svg');
+    const main = document.createElement('div');
+    main.className = 'metric-main';
 
-    const track = document.createElementNS(SVG_NS, 'path');
-    track.setAttribute('d', 'M 14 62 A 46 46 0 0 1 106 62');
-    track.setAttribute('pathLength', '100');
-    track.setAttribute('class', 'gauge-track');
-
-    const fill = document.createElementNS(SVG_NS, 'path');
-    fill.setAttribute('d', 'M 14 62 A 46 46 0 0 1 106 62');
-    fill.setAttribute('pathLength', '100');
-    fill.setAttribute('stroke-dasharray', '0 100');
-    fill.setAttribute('class', 'gauge-fill');
-
-    svg.appendChild(track);
-    svg.appendChild(fill);
-
-    const valEl = document.createElement('div');
-    valEl.className = 'gauge-val';
+    const valEl = document.createElement('span');
+    valEl.className = 'metric-val';
     valEl.textContent = '--';
+    main.appendChild(valEl);
 
-    const range = document.createElement('div');
-    range.className = 'gauge-range';
-    const minSpan = document.createElement('span');
-    minSpan.textContent = String(spec.min);
-    const maxSpan = document.createElement('span');
-    maxSpan.textContent = String(spec.max);
-    range.appendChild(minSpan);
-    range.appendChild(maxSpan);
+    if (spec.unit) {
+      const unitEl = document.createElement('span');
+      unitEl.className = 'metric-unit';
+      unitEl.textContent = spec.unit;
+      main.appendChild(unitEl);
+    }
 
-    panel.appendChild(title);
-    panel.appendChild(svg);
-    panel.appendChild(valEl);
-    panel.appendChild(range);
-    grid.appendChild(panel);
+    const subEl = document.createElement('div');
+    subEl.className = 'metric-sub';
+    subEl.textContent = spec.kind === 'num' ? '' : '-- mV';
 
-    gaugeDom[spec.key] = { spec, fill, valEl };
+    box.appendChild(label);
+    box.appendChild(main);
+    box.appendChild(subEl);
+    grid.appendChild(box);
+
+    metricDom[spec.key] = { spec, valEl, subEl };
   }
 }
 
-function setGaugeValue(key, rawVal, color) {
-  const entry = gaugeDom[key];
-  if (!entry) return;
-  const { spec, fill, valEl } = entry;
+function classifySmoke(rawVal, flags) {
   const num = Number(rawVal);
   if (rawVal === null || rawVal === undefined || !Number.isFinite(num)) {
-    valEl.textContent = '--';
-    fill.setAttribute('stroke-dasharray', '0 100');
+    return { text: '--', cls: '', sub: '-- mV' };
+  }
+  if (num < ADC_MIN_MV || num >= ADC_MAX_MV) {
+    return { text: 'Lỗi', cls: 'val-danger', sub: `${num.toFixed(0)} mV · lỗi cảm biến` };
+  }
+  let text = 'Không';
+  let cls = 'val-ok';
+  if (num >= MQ2_HIGH_MV) {
+    text = 'Nhiều khói';
+    cls = 'val-danger';
+  } else if (num >= MQ2_LOW_MV) {
+    text = 'Ít khói';
+    cls = 'val-warn';
+  }
+  const sub = (flags & FLAG_MQ2_WARM) ? `${num.toFixed(0)} mV · đang ổn định` : `${num.toFixed(0)} mV`;
+  return { text, cls, sub };
+}
+
+function classifyFlame(rawVal) {
+  const num = Number(rawVal);
+  if (rawVal === null || rawVal === undefined || !Number.isFinite(num)) {
+    return { text: '--', cls: '', sub: '-- mV' };
+  }
+  if (num < ADC_MIN_MV || num >= ADC_MAX_MV) {
+    return { text: 'Lỗi', cls: 'val-danger', sub: `${num.toFixed(0)} mV · lỗi cảm biến` };
+  }
+  if (num < FLAME_DETECT_MV) {
+    return { text: 'Có', cls: 'val-danger', sub: `${num.toFixed(0)} mV` };
+  }
+  return { text: 'Không', cls: 'val-ok', sub: `${num.toFixed(0)} mV` };
+}
+
+function setMetricValue(key, rawVal, flags) {
+  const entry = metricDom[key];
+  if (!entry) return;
+  const { spec, valEl, subEl } = entry;
+
+  if (spec.kind === 'smoke') {
+    const res = classifySmoke(rawVal, flags);
+    valEl.textContent = res.text;
+    valEl.className = res.cls ? `metric-val ${res.cls}` : 'metric-val';
+    subEl.textContent = res.sub;
     return;
   }
-  const pct = Math.max(0, Math.min(100, ((num - spec.min) / (spec.max - spec.min)) * 100));
-  fill.setAttribute('stroke-dasharray', `${pct.toFixed(1)} 100`);
-  if (color) fill.style.stroke = color;
-  valEl.textContent = num.toFixed(spec.dec);
+
+  if (spec.kind === 'flame') {
+    const res = classifyFlame(rawVal);
+    valEl.textContent = res.text;
+    valEl.className = res.cls ? `metric-val ${res.cls}` : 'metric-val';
+    subEl.textContent = res.sub;
+    return;
+  }
+
+  valEl.textContent = fmtNum(rawVal, spec.dec);
+  valEl.className = 'metric-val';
+  if ((key === 'temp' || key === 'hum') && (flags & FLAG_SHT_FAIL)) {
+    subEl.textContent = 'Lỗi cảm biến (SHT31)';
+  } else if ((key === 'eco2' || key === 'tvoc') && (flags & FLAG_GAS_BAD)) {
+    subEl.textContent = 'Đang ổn định cảm biến';
+  } else {
+    subEl.textContent = '';
+  }
 }
 
 function fmtNum(v, dec) {
@@ -110,24 +159,27 @@ function fmtDateTime(iso) {
   return Number.isNaN(d.getTime()) ? '--' : d.toLocaleString('vi-VN', { hour12: false });
 }
 
-function setPill(node, ok, text) {
+function setConnStatus(node, ok, text) {
   node.textContent = text;
-  node.className = ok ? 'pill ok' : 'pill bad';
+  node.className = ok ? 'meta-status status-ok' : 'meta-status status-bad';
 }
 
 function renderTelemetry(t) {
   if (!t) return;
   const state = typeof t.state === 'string' && t.state ? t.state : 'NORMAL';
-  const riskColor = STATE_COLORS[state] || '#0969da';
+  const riskColor = STATE_COLORS[state] || '#1f2328';
+  const flags = Number.isFinite(Number(t.flags)) ? Number(t.flags) : 0;
 
   el('status-strip').className = `status-strip st-${state}`;
   el('state-text').textContent = state;
+  el('risk-text').textContent = `Risk: ${fmtNum(t.risk, 1)} / 100`;
+  el('risk-text').style.color = riskColor;
   el('node-text').textContent = `Node: ${t.node_id || '--'}`;
   el('seq-text').textContent = `Seq: ${t.seq ?? '--'}`;
-  el('last-rx').textContent = `Cập nhật lúc: ${fmtTime(t.received_at)}`;
+  el('last-rx').textContent = `Cập nhật: ${fmtTime(t.received_at)}`;
 
-  for (const spec of GAUGE_SPECS) {
-    setGaugeValue(spec.key, t[spec.key], spec.featured ? riskColor : undefined);
+  for (const spec of METRIC_SPECS) {
+    setMetricValue(spec.key, t[spec.key], flags);
   }
 }
 
@@ -208,16 +260,16 @@ function connectWs() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   ws = new WebSocket(`${proto}//${location.host}/ws`);
 
-  ws.onopen = () => setPill(el('ws-pill'), true, 'WS: Đã kết nối');
+  ws.onopen = () => setConnStatus(el('ws-pill'), true, 'WS: Đã kết nối');
   ws.onmessage = (ev) => {
     let msg;
     try { msg = JSON.parse(ev.data); } catch (_) { return; }
     if (msg.type === 'init') {
-      setPill(el('mqtt-pill'), !!msg.mqtt, msg.mqtt ? 'MQTT: Online' : 'MQTT: Offline');
+      setConnStatus(el('mqtt-pill'), !!msg.mqtt, msg.mqtt ? 'MQTT: Online' : 'MQTT: Offline');
       if (msg.telemetry) renderTelemetry(msg.telemetry);
       if (msg.alarm) renderAlarmBanner(msg.alarm);
     } else if (msg.type === 'status') {
-      setPill(el('mqtt-pill'), !!msg.mqtt, msg.mqtt ? 'MQTT: Online' : 'MQTT: Offline');
+      setConnStatus(el('mqtt-pill'), !!msg.mqtt, msg.mqtt ? 'MQTT: Online' : 'MQTT: Offline');
     } else if (msg.type === 'telemetry') {
       renderTelemetry(msg.data);
     } else if (msg.type === 'alarm' && msg.data) {
@@ -227,7 +279,7 @@ function connectWs() {
   };
   ws.onclose = () => {
     ws = null;
-    setPill(el('ws-pill'), false, 'WS: Mất kết nối');
+    setConnStatus(el('ws-pill'), false, 'WS: Mất kết nối');
     if (loggedIn && !reconnectTimer) {
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
@@ -251,7 +303,7 @@ function showDashboard(me) {
   el('dash-view').classList.remove('hidden');
   el('gw-pill').textContent = `GW: ${me.gw_id || 'gw-01'}`;
   el('user-pill').textContent = me.username || '--';
-  setPill(el('mqtt-pill'), !!me.mqtt, me.mqtt ? 'MQTT: Online' : 'MQTT: Offline');
+  setConnStatus(el('mqtt-pill'), !!me.mqtt, me.mqtt ? 'MQTT: Online' : 'MQTT: Offline');
   fetchAlarms();
   connectWs();
 }
@@ -301,7 +353,7 @@ el('refresh-btn').addEventListener('click', () => fetchAlarms());
 el('alert-close').addEventListener('click', () => el('alert-banner').classList.add('hidden'));
 
 (async function init() {
-  buildGauges();
+  buildMetrics();
   try {
     const res = await fetch('/api/me');
     if (res.ok) return showDashboard(await res.json());
