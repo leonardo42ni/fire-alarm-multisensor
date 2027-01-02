@@ -2,7 +2,7 @@
 
 const MQ2_LOW = 950;
 const MQ2_HIGH = 1300;
-const FLAME_TH = 2800;
+const FLAME_TH = 1500;
 
 const $ = (id) => document.getElementById(id);
 let ws = null;
